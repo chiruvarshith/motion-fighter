@@ -1,7 +1,10 @@
-import type { TrackerConfig, TrackingSample } from '@/tracking/types';
+import type { TrackerConfig } from '@/tracking/types';
 import type { SpikeThresholds } from '@/recognition/spike/detectors';
 import type { TestScore } from './guidedTests';
 import { fmt, percentile } from '@/util/stats';
+import type { RecordedFrame } from '@/tracking/recording';
+
+export { recordFrame, type RecordedFrame } from '@/tracking/recording';
 
 export interface EnvironmentInfo {
   readonly userAgent: string;
@@ -36,14 +39,6 @@ export interface BenchmarkResult {
   readonly error?: string;
 }
 
-export interface RecordedFrame {
-  /** Capture time relative to the recording start, ms. */
-  readonly t: number;
-  /** Flattened image landmarks: x, y, z, visibility × 33. Empty when no pose. */
-  readonly img: readonly number[];
-  readonly world: readonly number[];
-}
-
 export interface Recording {
   readonly testId: string;
   readonly startedAt: string;
@@ -61,18 +56,6 @@ export interface FullReport {
   readonly benchmarks: readonly BenchmarkResult[];
   readonly tests: readonly TestScore[];
   readonly recordings: readonly Recording[];
-}
-
-const r4 = (n: number): number => Math.round(n * 1e4) / 1e4;
-
-export function recordFrame(sample: TrackingSample, startMs: number): RecordedFrame {
-  const flat = (pts: readonly { x: number; y: number; z: number; v: number }[]): number[] =>
-    pts.flatMap((p) => [r4(p.x), r4(p.y), r4(p.z), r4(p.v)]);
-  return {
-    t: Math.round((sample.captureTimeMs - startMs) * 10) / 10,
-    img: sample.pose ? flat(sample.pose.image) : [],
-    world: sample.pose ? flat(sample.pose.world) : [],
-  };
 }
 
 function gpuName(): string {
