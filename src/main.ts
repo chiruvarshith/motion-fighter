@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '@/game/config';
 import { BootScene } from '@/game/scenes/BootScene';
+import { TrainingScene } from '@/game/scenes/TrainingScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -13,7 +14,7 @@ const game = new Phaser.Game({
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   fps: { target: 60 },
-  scene: [BootScene],
+  scene: [BootScene, TrainingScene],
 });
 
 game.events.once('ready', () => {
