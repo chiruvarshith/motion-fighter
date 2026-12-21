@@ -21,3 +21,4 @@ Template:
 | #    | Title                                     | Status   |
 | ---- | ----------------------------------------- | -------- |
 | 0001 | [Core architecture](0001-architecture.md) | accepted |
+| 0002 | [Body tracking setup](0002-tracking.md)   | proposed |

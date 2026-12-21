@@ -3,7 +3,7 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** M0 done · next: M1 tracking spike · **Last updated:** 2026-12-21
+**Status:** M1 tool built · waiting for your webcam test data · **Last updated:** 2026-12-21
 **Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
@@ -365,16 +365,33 @@ Rules: keep an **asset log** (prompt, model, date, file) for every generated ass
 
 ### M1: Tracking feasibility spike (GO / NO-GO gate)
 
-- [ ] Webcam access, permission flow, device picker
-- [ ] MediaPipe Pose Landmarker (lite vs full vs heavy) on GPU; measure fps
-- [ ] Move tracking into a Web Worker; measure fps and main-thread cost
-- [ ] Draw skeleton overlay with landmark confidence
-- [ ] Measure end-to-end latency (camera → landmark → screen)
-- [ ] Quick test: Hand Landmarker alongside Pose. What does it cost?
-- [ ] Prototype punch detection **facing camera** vs **angled stance** (R2); pick from data
-- [ ] Rough first kick and block detectors
-- [ ] Test in 2–3 lighting conditions and distances
-- [ ] Write findings into `docs/adr/0002-tracking.md`
+**Tool built:** the **Tracking Lab** at [`/lab.html`](https://chiruvarshith.github.io/motion-fighter/lab.html) (code in `src/lab/`, `src/tracking/`, `src/recognition/spike/`).
+
+- [x] Webcam access, permission flow, device picker, resolution choice, friendly camera errors
+- [x] MediaPipe Pose Landmarker lite / full / heavy, GPU with automatic CPU fallback
+- [x] Tracking in a Web Worker **or** on the main thread (switchable, to compare)
+- [x] Skeleton overlay coloured by landmark confidence, flashes the limb that triggered
+- [x] Latency measurement: camera capture → result, and capture → on screen
+- [x] Hand Landmarker alongside Pose: off / only when hands raised / every frame
+- [x] Punch detection two ways: **3D** (world landmarks, elbow angle) and naive **2D** (image reach), to answer R2
+- [x] Rough first kick (low/high) and block detectors, thresholds tunable live
+- [x] Benchmark that tries 9 model / thread / hands / delegate combinations automatically
+- [x] Guided tests (idle, punches facing + angled, kicks, blocks) scoring recall, false positives and move→detect delay
+- [x] Report: copyable summary + full JSON with body-point recordings (first labelled clips for M2)
+- [x] Unit tests for detectors (incl. the foreshortening case) + browser tests with a fake camera
+- [ ] **You:** run the benchmark and all guided tests on the M1 laptop, send the summary + JSON
+- [ ] **You:** repeat a few tests in 2–3 lighting conditions and distances
+- [ ] Analyse the data; tune thresholds; decide facing vs angled stance (D8) and default model/mode
+- [ ] Finalise `docs/adr/0002-tracking.md` with the numbers and the GO / NO-GO call
+
+**Early numbers (Chrome fake camera on the M1, 20 fps source, no person):** lite pose model ≈ 15–18 ms per frame on GPU, hand model ≈ 11–13 ms, capture → result ≈ 35–45 ms. In worker mode the page stays at 60 fps with no long tasks. Real-camera numbers are still needed.
+
+**Lessons so far:**
+
+- The normal fight stance (fists up by the chin) looks like a block. **Block needs its own distinct pose** (fists together, covering the face). This affects the move-list design.
+- Kick height must be judged at the top of the lift, not when the kick is first detected.
+- MediaPipe in a module worker needs a separate loader URL per model (browser caches ES-module imports).
+
 - **Exit:** ≥ 25 fps tracking, ≤ 150 ms latency, punches detected reliably. Otherwise adjust design before continuing.
 
 ### M2: Motion input pipeline

@@ -5,18 +5,20 @@ of your webcam and your fighter throws a punch.
 
 **▶ Play the latest build:** https://chiruvarshith.github.io/motion-fighter/ (updates on every push to `main`)
 
-> Status: **M0 foundations**. See [docs/PLAN.md](docs/PLAN.md) for the full plan and checklist.
+**🧪 Tracking Lab (M1):** https://chiruvarshith.github.io/motion-fighter/lab.html: webcam body tracking, benchmarks and guided tests
+
+> Status: **M1 tracking spike**. See [docs/PLAN.md](docs/PLAN.md) for the full plan and checklist.
 
 ## Requirements
 
 - Node 22+ (see `.nvmrc`), pnpm 10 (`corepack enable`)
-- A desktop browser with WebGL (Chrome / Edge recommended) and a webcam (from M1)
+- A desktop browser with WebGL2 (Chrome / Edge recommended) and a webcam
 
 ## Getting started
 
 ```bash
 pnpm install
-pnpm dev          # http://localhost:5173
+pnpm dev          # game: http://localhost:5173, lab: http://localhost:5173/lab.html
 ```
 
 ## Scripts
