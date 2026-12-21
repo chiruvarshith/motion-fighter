@@ -7,6 +7,8 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 export default defineConfig({
+  // GitHub Pages serves the site from /motion-fighter/; CI sets BASE_PATH for that build.
+  base: process.env['BASE_PATH'] ?? '/',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

@@ -3,7 +3,7 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** M0 done locally (GitHub remote pending) · **Last updated:** 2026-12-21
+**Status:** M0 done · next: M1 tracking spike · **Last updated:** 2026-12-21
 **Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
@@ -348,7 +348,8 @@ Rules: keep an **asset log** (prompt, model, date, file) for every generated ass
 
 - [x] Answer the blocking 🔶 decisions in §13 (D1, D2, D3, D7). The rest are not needed for M0/M1
 - [x] Create own repo at `~/Documents/motion-fighter` (git init) and move this plan into it as `docs/PLAN.md`
-- [ ] Create the GitHub remote and push (waiting for your OK)
+- [x] Public GitHub repo: https://github.com/chiruvarshith/motion-fighter
+- [x] Auto-deploy a playable build to GitHub Pages on every green push to `main`: https://chiruvarshith.github.io/motion-fighter/
 - [x] Scaffold Vite + TypeScript (strict) + Phaser 3
 - [x] ESLint, Prettier, Vitest, Playwright, path aliases (`@/` → `src/`)
 - [x] GitHub Actions CI: typecheck → lint → format → unit tests → build, then e2e smoke test

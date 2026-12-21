@@ -3,6 +3,8 @@
 A browser-based, side-view 2D fighting game you control with your body. Throw a punch in front
 of your webcam and your fighter throws a punch.
 
+**▶ Play the latest build:** https://chiruvarshith.github.io/motion-fighter/ (updates on every push to `main`)
+
 > Status: **M0 foundations**. See [docs/PLAN.md](docs/PLAN.md) for the full plan and checklist.
 
 ## Requirements
