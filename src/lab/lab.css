@@ -259,3 +259,89 @@ table.grid th {
 input.actual {
   width: 70px;
 }
+.move-bar {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  top: 74px;
+  height: 22px;
+  background: rgba(11, 11, 16, 0.6);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.move-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+.move-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--muted);
+}
+.move-dot {
+  position: absolute;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: left 60ms linear;
+}
+.move-bar[data-state='forward'] .move-dot,
+.move-bar[data-state='back'] .move-dot {
+  background: var(--accent);
+}
+.move-label {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+.meter {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 2px 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.meter-name {
+  color: var(--muted);
+}
+.meter-track {
+  position: relative;
+  height: 10px;
+  background: #22222c;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.meter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--muted);
+}
+.meter-mark.hi {
+  background: var(--ok);
+}
+.meter-vals {
+  grid-column: 2;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.small {
+  font-size: 12px;
+}

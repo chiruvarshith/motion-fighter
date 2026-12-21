@@ -9,7 +9,8 @@ import {
   type Detection,
   type SpikeThresholds,
 } from '@/recognition/spike/detectors';
-import { FeatureExtractor } from '@/recognition/spike/features';
+import { FeatureExtractor, type FeatureFrame } from '@/recognition/spike/features';
+import { PoseFilter } from '@/tracking/poseFilter';
 import {
   CameraError,
   listCameras,
@@ -18,6 +19,7 @@ import {
   type CameraHandle,
 } from '@/tracking/camera';
 import { defaultWasmBaseUrl, MODEL_SIZES_MB } from '@/tracking/models';
+import { POSE } from '@/tracking/landmarks';
 import { createTracker, type Tracker } from '@/tracking/tracker';
 import type {
   Delegate,
@@ -48,17 +50,27 @@ type Settings = { -readonly [K in keyof Omit<TrackerConfig, 'wasmBaseUrl'>]: Tra
   deviceId: string;
   resolution: '640x480' | '1280x720';
   showVideo: boolean;
+  /** One-Euro smoothing of landmarks before detection. */
+  smoothing: boolean;
+  /** Set by the side check if the camera image is mirrored. */
+  swapSides: boolean;
+  /** Which way the player's fighter faces on screen (decides what "forward" is). */
+  facing: 'right' | 'left';
 };
 
-const SETTINGS_KEY = 'mf.lab.settings.v1';
+// v2: defaults changed after benchmark #1 (full model), and new calibration fields.
+const SETTINGS_KEY = 'mf.lab.settings.v2';
 const defaults: Settings = {
   mode: 'worker',
-  model: 'lite',
+  model: 'full',
   delegate: 'GPU',
   hands: 'off',
   deviceId: '',
   resolution: '1280x720',
   showVideo: true,
+  smoothing: true,
+  swapSides: false,
+  facing: 'right',
 };
 
 function loadSettings(): Settings {
@@ -82,8 +94,16 @@ let latest: TrackingSample | null = null;
 let latestDrawn = -1;
 
 const features = new FeatureExtractor();
+features.swapSides = settings.swapSides;
+const poseFilter = new PoseFilter();
 let thresholds: SpikeThresholds = structuredClone(SPIKE_THRESHOLDS);
-let recognizer = new SpikeRecognizer(thresholds);
+function makeRecognizer(): SpikeRecognizer {
+  const r = new SpikeRecognizer(thresholds);
+  r.movement.facing = settings.facing;
+  return r;
+}
+let recognizer = makeRecognizer();
+let latestFeatures: FeatureFrame | null = null;
 
 const stats = {
   camera: new RollingStat(),
@@ -129,11 +149,22 @@ const canvas = h('canvas', { class: 'overlay', width: 1280, height: 720 });
 const flash = h('div', { class: 'flash' });
 const statusLine = h('div', { class: 'status' }, 'Camera is off.');
 const testBanner = h('div', { class: 'test-banner hidden' });
+const moveDot = h('div', { class: 'move-dot' });
+const moveLabel = h('div', { class: 'move-label' }, 'stand');
+const moveBar = h(
+  'div',
+  { class: 'move-bar' },
+  h('div', { class: 'move-zone' }),
+  h('div', { class: 'move-center' }),
+  moveDot,
+  moveLabel,
+);
 const stage = h(
   'div',
   { class: 'stage' },
   h('div', { class: 'mirror' }, video, canvas),
   flash,
+  moveBar,
   testBanner,
 );
 const startBtn = h('button', { class: 'primary', onclick: () => void startAll() }, 'Start camera');
@@ -141,6 +172,8 @@ const startBtn = h('button', { class: 'primary', onclick: () => void startAll() 
 const statsBox = h('div', { class: 'stats' });
 const countersBox = h('div', { class: 'counters' });
 const logBox = h('ol', { class: 'log' });
+const meterBox = h('div', { class: 'meters' });
+const calibNote = h('p', { class: 'muted' });
 const benchBox = h('div', { class: 'bench' });
 const testsBox = h('div', { class: 'tests' });
 const resultsBox = h('div', { class: 'results' });
@@ -259,6 +292,79 @@ function settingsPanel(): HTMLElement {
         },
       }),
     ),
+    row(
+      'Smoothing (One-Euro)',
+      h('input', {
+        type: 'checkbox',
+        checked: settings.smoothing,
+        onchange: (e: Event) => {
+          settings.smoothing = (e.target as HTMLInputElement).checked;
+          saveSettings();
+          poseFilter.reset();
+        },
+      }),
+    ),
+  );
+}
+
+function calibrationPanel(): HTMLElement {
+  const sideText = (): string =>
+    settings.swapSides ? 'Sides: swapped (camera mirrors)' : 'Sides: normal';
+  const sideStatus = h('span', { class: 'muted' }, sideText());
+  return h(
+    'section',
+    { class: 'panel' },
+    h('h2', {}, 'Calibration'),
+    h(
+      'div',
+      { class: 'row-buttons' },
+      h(
+        'button',
+        {
+          onclick: () =>
+            startSideCheck((swapped) => {
+              settings.swapSides = swapped;
+              features.swapSides = swapped;
+              saveSettings();
+              sideStatus.textContent = sideText();
+            }),
+        },
+        'Check left / right',
+      ),
+      sideStatus,
+    ),
+    h(
+      'div',
+      { class: 'row-buttons' },
+      h(
+        'button',
+        {
+          onclick: () => {
+            recognizer.movement.recenter();
+            calibNote.textContent = 'Standing spot set to where you are now.';
+          },
+        },
+        'Set standing spot',
+      ),
+      select(
+        [
+          { value: 'right', label: 'My fighter faces right →' },
+          { value: 'left', label: '← My fighter faces left' },
+        ],
+        settings.facing,
+        (v) => {
+          settings.facing = v;
+          recognizer.movement.facing = v;
+          saveSettings();
+        },
+      ),
+    ),
+    calibNote,
+    h(
+      'p',
+      { class: 'muted' },
+      'Walking: step about half a step sideways toward the side your fighter faces and stay there to walk forward; step the other way to walk back; return to your standing spot to stop.',
+    ),
   );
 }
 
@@ -307,7 +413,7 @@ function thresholdsPanel(): HTMLElement {
       {
         onclick: () => {
           thresholds = structuredClone(SPIKE_THRESHOLDS);
-          recognizer = new SpikeRecognizer(thresholds);
+          recognizer = makeRecognizer();
           render();
         },
       },
@@ -342,7 +448,8 @@ app.append(
       'div',
       { class: 'right' },
       h('section', { class: 'panel' }, h('h2', {}, 'Live stats'), statsBox),
-      h('section', { class: 'panel' }, h('h2', {}, 'Detections'), countersBox, logBox),
+      h('section', { class: 'panel' }, h('h2', {}, 'Detections'), meterBox, countersBox, logBox),
+      calibrationPanel(),
       settingsPanel(),
       thresholdsPanel(),
       benchmarkPanel(),
@@ -409,6 +516,7 @@ async function restartTracker(config: TrackerConfig = currentConfig()): Promise<
   trackerInfo = null;
   latest = null;
   features.reset();
+  poseFilter.reset();
   clearStats();
   setStatus(`Loading ${config.model} model (${config.mode}, ${config.delegate})…`);
   const next = createTracker(config);
@@ -453,11 +561,16 @@ function onResult(s: TrackingSample): void {
   stats.latency.add(now, now - s.captureTimeMs);
   stats.posePresent.add(now, s.pose ? 1 : 0);
 
+  // Recordings keep the raw landmarks, so they can be replayed with any filter later.
   if (activeTest?.phase === 'running')
     activeTest.frames.push(recordFrame(s, activeTest.startCapture));
   if (!s.pose) return;
-  const f = features.update(s.captureTimeMs, s.pose);
+  const pose = settings.smoothing ? poseFilter.apply(s.captureTimeMs, s.pose) : s.pose;
+  latest = { ...s, pose };
+  sideCheck?.onPose(pose);
+  const f = features.update(s.captureTimeMs, pose);
   if (!f) return;
+  latestFeatures = f;
   for (const d of recognizer.update(f)) onDetection(d);
 }
 
@@ -470,6 +583,9 @@ const LABELS: Record<Detection['type'], string> = {
   'kick-high': 'HIGH KICK',
   'block-start': 'BLOCK',
   'block-end': 'block released',
+  'walk-forward-start': 'WALK FORWARD →',
+  'walk-back-start': '← WALK BACK',
+  'walk-stop': 'stop',
 };
 
 function onDetection(d: Detection): void {
@@ -480,10 +596,13 @@ function onDetection(d: Detection): void {
   if (activeTest?.phase === 'running') activeTest.detections.push(d);
 
   const now = performance.now();
-  if (d.type.startsWith('punch')) highlights.set(`arm:${d.side}`, now);
-  if (d.type.startsWith('kick')) highlights.set(`leg:${d.side}`, now);
+  // Overlay limbs are MediaPipe's sides; undo the swap so the right limb flashes.
+  const lmSide =
+    settings.swapSides && d.side !== 'both' ? (d.side === 'left' ? 'right' : 'left') : d.side;
+  if (d.type.startsWith('punch')) highlights.set(`arm:${lmSide}`, now);
+  if (d.type.startsWith('kick')) highlights.set(`leg:${lmSide}`, now);
   if (d.type === 'block-start') highlights.set('guard', now);
-  if (d.type !== 'punch-2d' && d.type !== 'block-end') {
+  if (d.type !== 'punch-2d' && d.type !== 'block-end' && d.type !== 'walk-stop') {
     const side = d.side === 'both' ? '' : `${d.side.toUpperCase()} `;
     flash.textContent = `${side}${LABELS[d.type]}`;
     flash.classList.remove('show');
@@ -492,7 +611,72 @@ function onDetection(d: Detection): void {
   }
 }
 
+function renderMeters(): void {
+  const f = latestFeatures;
+  const p = thresholds.punch3d;
+  const arm = (side: 'left' | 'right'): HTMLElement => {
+    const a = f?.arms[side];
+    const reach = a?.reach3d ?? 0;
+    const pct = (v: number): string => `${Math.max(0, Math.min(100, v * 100))}%`;
+    return h(
+      'div',
+      { class: 'meter' },
+      h('span', { class: 'meter-name' }, side === 'left' ? 'Left arm' : 'Right arm'),
+      h(
+        'div',
+        { class: 'meter-track' },
+        h('div', { class: 'meter-mark', style: `left:${pct(p.retractedReach)}` }),
+        h('div', { class: 'meter-mark hi', style: `left:${pct(p.extendedReach)}` }),
+        h('div', { class: 'meter-fill', style: `width:${pct(reach)}` }),
+      ),
+      h(
+        'span',
+        { class: 'meter-vals' },
+        a
+          ? `${fmt(reach * 100, 0)}% · ${fmt(a.elbowAngle3d, 0)}° · ${fmt(a.radialSpeed3d)} m/s`
+          : '–',
+      ),
+    );
+  };
+  meterBox.replaceChildren(
+    arm('left'),
+    arm('right'),
+    h(
+      'p',
+      { class: 'muted small' },
+      'Bar = how far the fist is out (thin marks: guard and punch thresholds) · elbow angle · outward speed',
+    ),
+  );
+}
+
+function renderMovement(): void {
+  const m = recognizer.movement;
+  const t = thresholds.movement;
+  // Bar spans ±1.5 shoulder widths.
+  const toPct = (v: number): number => 50 + (Math.max(-1.5, Math.min(1.5, v)) / 1.5) * 50;
+  moveDot.style.left = `${toPct(m.offset)}%`;
+  const zone = moveBar.querySelector<HTMLElement>('.move-zone');
+  if (zone) {
+    zone.style.left = `${toPct(-t.deadZone)}%`;
+    zone.style.width = `${toPct(t.deadZone) - toPct(-t.deadZone)}%`;
+  }
+  const state = m.current;
+  moveLabel.textContent = !m.hasCenter
+    ? 'finding your spot…'
+    : state === 'forward'
+      ? settings.facing === 'right'
+        ? 'WALK FORWARD →'
+        : '← WALK FORWARD'
+      : state === 'back'
+        ? settings.facing === 'right'
+          ? '← WALK BACK'
+          : 'WALK BACK →'
+        : 'standing';
+  moveBar.dataset['state'] = state;
+}
+
 function renderDetections(): void {
+  renderMeters();
   const rows = [...counters.entries()].sort(([a], [b]) => a.localeCompare(b));
   countersBox.replaceChildren(
     rows.length === 0
@@ -548,6 +732,8 @@ function frame(now: number): void {
   drawOverlay(ctx!, latest, { limbs: new Set(highlights.keys()) });
 
   if (activeTest) updateTest(now);
+  if (sideCheck) sideCheck.tick(now);
+  renderMovement();
   if (now - lastStatsRender > 250) {
     lastStatsRender = now;
     renderStats(now);
@@ -836,8 +1022,9 @@ function updateTest(now: number): void {
       t.phase = 'running';
       t.phaseStart = now;
       t.startCapture = latest?.captureTimeMs ?? now;
-      recognizer = new SpikeRecognizer(thresholds);
+      recognizer = makeRecognizer(); // also re-centres movement on where you stand now
       features.reset();
+      poseFilter.reset();
       renderBanner(t, 'GO!');
     } else {
       renderBanner(t, `Get ready… ${left}`);
@@ -916,6 +1103,76 @@ function cancelTest(): void {
   activeTest = null;
   lastBannerKey = '';
   testBanner.classList.add('hidden');
+}
+
+// ---------------------------------------------------------------- side check
+
+interface SideCheck {
+  onPose(pose: NonNullable<TrackingSample['pose']>): void;
+  tick(now: number): void;
+}
+let sideCheck: SideCheck | null = null;
+
+/**
+ * Asks the player to raise their RIGHT hand, then checks which MediaPipe wrist went up.
+ * If MediaPipe's "left" wrist is the raised one, the camera image is mirrored: swap sides.
+ */
+function startSideCheck(done: (swapped: boolean) => void): void {
+  if (!tracker || !camera || activeTest || benchmarkRunning) {
+    setStatus('Start the camera first (and finish any running test).', 'error');
+    return;
+  }
+  const start = performance.now();
+  let votes = 0;
+  let samples = 0;
+  testBanner.classList.remove('hidden');
+  const show = (title: string, text: string): void =>
+    testBanner.replaceChildren(h('h3', {}, title), h('p', {}, text));
+  sideCheck = {
+    onPose(pose) {
+      const t = performance.now() - start;
+      if (t < 3000 || t > 5000) return;
+      const lw = pose.image[POSE.leftWrist];
+      const rw = pose.image[POSE.rightWrist];
+      const nose = pose.image[POSE.nose];
+      if (!lw || !rw || !nose) return;
+      samples++;
+      // Image y grows downward: the raised wrist has the smaller y.
+      if (rw.y < nose.y && rw.y < lw.y) votes++;
+      else if (lw.y < nose.y && lw.y < rw.y) votes--;
+    },
+    tick(now) {
+      const t = now - start;
+      if (t < 3000) {
+        show(
+          'Left / right check',
+          `Raise your RIGHT hand high above your head and keep it there… ${Math.ceil((3000 - t) / 1000)}`,
+        );
+      } else if (t < 5000) {
+        show('Left / right check', 'Hold it…');
+      } else {
+        sideCheck = null;
+        if (samples < 10 || Math.abs(votes) < samples * 0.6) {
+          show(
+            'Left / right check',
+            'Could not tell which hand was raised. Make sure your whole upper body is visible and try again.',
+          );
+        } else {
+          const swapped = votes < 0;
+          done(swapped);
+          show(
+            'Left / right check',
+            swapped
+              ? 'Your camera mirrors the image, so left and right are now swapped to match you.'
+              : 'Left and right are correct for your camera.',
+          );
+        }
+        setTimeout(() => {
+          if (!activeTest) testBanner.classList.add('hidden');
+        }, 3500);
+      }
+    },
+  };
 }
 
 // ---------------------------------------------------------------- report

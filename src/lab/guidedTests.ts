@@ -15,7 +15,7 @@ export interface GuidedTestDef {
   readonly durationS: number;
   /** What the player is asked to do. `null` = do nothing (false-positive test). */
   readonly target: {
-    readonly move: 'punch' | 'kick-low' | 'kick-high' | 'block';
+    readonly move: 'punch' | 'kick-low' | 'kick-high' | 'block' | 'walk-forward' | 'walk-back';
     readonly side: Side | 'both';
     readonly count: number;
   } | null;
@@ -104,6 +104,24 @@ export const GUIDED_TESTS: readonly GuidedTestDef[] = [
     durationS: 25,
     target: { move: 'block', side: 'both', count: 5 },
   },
+  {
+    id: 'walk-forward',
+    title: 'Walk forward (step toward your opponent)',
+    instructions:
+      'Your fighter faces right. 4 times: step half a step to your RIGHT, stay there 2 s, then step back to where you started and wait 2 s.',
+    durationS: 30,
+    target: { move: 'walk-forward', side: 'both', count: 4 },
+    needsFullBody: true,
+  },
+  {
+    id: 'walk-back',
+    title: 'Walk back (step away)',
+    instructions:
+      '4 times: step half a step to your LEFT, stay there 2 s, then step back to where you started and wait 2 s.',
+    durationS: 30,
+    target: { move: 'walk-back', side: 'both', count: 4 },
+    needsFullBody: true,
+  },
 ];
 
 export interface TestScore {
@@ -134,6 +152,10 @@ function variantsFor(move: NonNullable<GuidedTestDef['target']>['move']): Detect
       return [move];
     case 'block':
       return ['block-start'];
+    case 'walk-forward':
+      return ['walk-forward-start'];
+    case 'walk-back':
+      return ['walk-back-start'];
   }
 }
 
@@ -165,7 +187,7 @@ export function scoreTest(
   }
 
   for (const d of detections) {
-    if (d.type === 'block-end') continue;
+    if (d.type === 'block-end' || d.type === 'walk-stop') continue;
     const isTarget =
       target !== null &&
       variants.includes(d.type) &&
@@ -176,7 +198,9 @@ export function scoreTest(
         ? d.type
         : d.type.startsWith('kick')
           ? 'kick'
-          : 'block';
+          : d.type.startsWith('walk')
+            ? 'walk'
+            : 'block';
       fp[family] = (fp[family] ?? 0) + 1;
     }
   }

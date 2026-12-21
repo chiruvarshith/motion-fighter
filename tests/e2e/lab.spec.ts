@@ -23,7 +23,7 @@ for (const mode of ['worker', 'main'] as const) {
     await page.evaluate(
       (m) =>
         localStorage.setItem(
-          'mf.lab.settings.v1',
+          'mf.lab.settings.v2',
           JSON.stringify({ mode: m, model: 'lite', hands: 'always' }),
         ),
       mode,
