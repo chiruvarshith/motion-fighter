@@ -1,6 +1,6 @@
 /**
  * Motion control for the game: camera → tracking worker → smoothing → detectors → commands,
- * plus the mirrored side-view pose for the avatar. Defaults from benchmark #1
+ * plus the posture signals (crouch, hop, lean, hand height) the fighter follows. Defaults from benchmark #1
  * (full model, Web Worker, GPU, no hands).
  */
 import type { ActionCommand, TickInput } from '@/core/combat/training';
@@ -12,7 +12,7 @@ import { PoseFilter } from '@/tracking/poseFilter';
 import { createTracker, type Tracker } from '@/tracking/tracker';
 import type { TrackingSample } from '@/tracking/types';
 import { RollingStat } from '@/util/stats';
-import { mirrorPose, type MirrorResult } from './mirror';
+import { PostureReader, type Posture } from './posture';
 
 export type MotionPhase = 'off' | 'starting' | 'loading' | 'tracking' | 'error';
 
@@ -41,8 +41,12 @@ const LABELS: Partial<Record<Detection['type'], string>> = {
 export class MotionInput {
   readonly video: HTMLVideoElement = document.createElement('video');
   status: MotionStatus = { phase: 'off', message: 'Camera off' };
-  /** Latest mirrored side-view pose (cosmetic). */
-  mirror: MirrorResult | null = null;
+  /** Latest posture (cosmetic: drives the side fighter's look, never actions). */
+  posture: Posture | null = null;
+  /** Called with every raw (unsmoothed) result, for recording. */
+  onSample: ((s: TrackingSample) => void) | null = null;
+  /** Called with every detection, for recording and effects. */
+  onDetection: ((d: Detection) => void) | null = null;
   /** Latest smoothed tracking sample (for the camera thumbnail overlay). */
   latest: TrackingSample | null = null;
   readonly log: LoggedDetection[] = [];
@@ -51,6 +55,8 @@ export class MotionInput {
   readonly recognizer = new SpikeRecognizer();
   private readonly features = new FeatureExtractor();
   private readonly filter = new PoseFilter();
+  readonly postureReader = new PostureReader();
+  private lastPoseT = 0;
   private readonly fps = new RollingStat(3000);
   private readonly seen = new RollingStat(3000);
   private readonly latency = new RollingStat(3000);
@@ -96,6 +102,9 @@ export class MotionInput {
       return;
     }
     this.tracker = tracker;
+    if (this.video.videoWidth > 0) {
+      this.postureReader.aspect = this.video.videoWidth / this.video.videoHeight;
+    }
     this.stopFrames = onVideoFrames(this.video, (frameId, captureTimeMs) => {
       if (this.video.readyState >= 2) tracker.submit(this.video, frameId, captureTimeMs);
     });
@@ -109,7 +118,7 @@ export class MotionInput {
     this.stopFrames = null;
     this.tracker = null;
     this.camera = null;
-    this.mirror = null;
+    this.posture = null;
     this.setStatus('off', 'Camera off');
   }
 
@@ -140,19 +149,24 @@ export class MotionInput {
     this.fps.add(now, 1);
     this.seen.add(now, s.pose ? 1 : 0);
     this.latency.add(now, now - s.captureTimeMs);
+    this.onSample?.(s);
     if (!s.pose) {
       this.latest = s;
+      this.posture = null;
       return;
     }
     const pose = this.filter.apply(s.captureTimeMs, s.pose);
     this.latest = { ...s, pose };
-    this.mirror = mirrorPose(pose);
+    const dt = this.lastPoseT ? Math.min(200, s.captureTimeMs - this.lastPoseT) : 33;
+    this.lastPoseT = s.captureTimeMs;
+    this.posture = this.postureReader.read(pose, dt);
     const f = this.features.update(s.captureTimeMs, pose);
     if (!f) return;
-    for (const d of this.recognizer.update(f)) this.onDetection(d, now);
+    for (const d of this.recognizer.update(f)) this.handleDetection(d, now);
   }
 
-  private onDetection(d: Detection, now: number): void {
+  private handleDetection(d: Detection, now: number): void {
+    this.onDetection?.(d);
     if (d.type === 'punch-3d' && d.side !== 'both')
       this.pending.push({ type: 'punch', side: d.side });
     else if ((d.type === 'kick-low' || d.type === 'kick-high') && d.side !== 'both') {

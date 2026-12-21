@@ -4,7 +4,7 @@
  * Each clip returns target angles plus a weight per bone; FighterView blends them over the
  * mirrored pose (layer L2).
  */
-import { GUARD_POSE, type Bone, type SidePose } from '@/input/mirror';
+import { GUARD_POSE, type Bone, type SidePose } from './sidePose';
 import type { FighterState } from '@/core/combat/training';
 import type { MoveId } from '@/core/combat/moves';
 

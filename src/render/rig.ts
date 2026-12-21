@@ -3,7 +3,7 @@
  * (see SidePose). Forward kinematics only; drawing happens in FighterView. The real
  * cutout-sprite rig (M6) keeps the same bones and pose format.
  */
-import type { Bone, SidePose } from '@/input/mirror';
+import type { Bone, SidePose } from './sidePose';
 
 /** Bone lengths in arena units (~metres). */
 export const RIG = {

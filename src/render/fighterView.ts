@@ -1,11 +1,15 @@
 /**
  * Draws the placeholder fighter. Blends, per bone and per frame:
- *   mirrored player pose (L2, cosmetic) → authored action clip (L1) → damped display pose.
+ *   posture pose (L2: your crouch, hop, lean, hand height) → authored action clip (L1)
+ *   → damped display pose.
  * The sim state decides *what* happens; this only decides how it looks.
  */
 import type Phaser from 'phaser';
 import type { FighterState } from '@/core/combat/training';
-import { BONES, GUARD_POSE, lerpAngle, type MirrorResult, type SidePose } from '@/input/mirror';
+import { NEUTRAL_POSTURE, type Posture } from '@/input/posture';
+import { SIDE_COLORS } from './frontCopyView';
+import { posturePose } from './posturePose';
+import { BONES, GUARD_POSE, lerpAngle, type SidePose } from './sidePose';
 import { actionClip } from './actionClips';
 import { PX_PER_UNIT, toScreen } from './arenaView';
 import { groundedHipHeight, RIG, solveRig, type RigJoints, type Vec2 } from './rig';
@@ -14,8 +18,8 @@ const COLORS = {
   near: 0xeae6dc,
   far: 0x8f8b84,
   torso: 0xd9d4c8,
-  glove: 0xf97316,
-  gloveFar: 0xb4530f,
+  glove: SIDE_COLORS.left,
+  gloveFar: SIDE_COLORS.right,
   outline: 0x0b0b10,
 };
 
@@ -23,9 +27,8 @@ export class FighterView {
   private readonly g: Phaser.GameObjects.Graphics;
   private display: SidePose = { ...GUARD_POSE };
   private hipHeight = groundedHipHeight(GUARD_POSE);
+  private lift = 0;
   private joints: RigJoints | null = null;
-  /** How strongly the mirrored pose is used when no clip is playing (0..1). */
-  mirrorStrength = 1;
 
   constructor(scene: Phaser.Scene) {
     this.g = scene.add.graphics().setDepth(10);
@@ -36,22 +39,22 @@ export class FighterView {
     return this.joints;
   }
 
-  update(f: FighterState, mirror: MirrorResult | null, dtMs: number): void {
+  update(f: FighterState, posture: Posture | null, dtMs: number): void {
     const clip = actionClip(f);
+    const look = posturePose(posture ?? NEUTRAL_POSTURE, RIG.torso);
     const target: SidePose = { ...GUARD_POSE };
     for (const bone of BONES) {
-      const mirrored = mirror
-        ? lerpAngle(GUARD_POSE[bone], mirror.pose[bone], this.mirrorStrength)
-        : GUARD_POSE[bone];
+      const base = look.pose[bone];
       const w = clip?.weight[bone] ?? 0;
       const authored = clip?.pose[bone];
-      target[bone] = authored === undefined ? mirrored : lerpAngle(mirrored, authored, w);
-      // Clips are crisp; mirroring is smoothed a little more to hide tracking noise.
-      const rate = w > 0.5 ? 45 : 18;
+      target[bone] = authored === undefined ? base : lerpAngle(base, authored, w);
+      // Clips are crisp; posture following is eased so tracking noise never shows as jitter.
+      const rate = w > 0.5 ? 45 : 12;
       const k = 1 - Math.exp((-rate * dtMs) / 1000);
       this.display[bone] = lerpAngle(this.display[bone], target[bone], k);
     }
-    const hipTarget = groundedHipHeight(this.display);
+    this.lift += (look.lift - this.lift) * (1 - Math.exp((-25 * dtMs) / 1000));
+    const hipTarget = groundedHipHeight(this.display) + this.lift;
     this.hipHeight += (hipTarget - this.hipHeight) * (1 - Math.exp((-20 * dtMs) / 1000));
     this.joints = solveRig(this.display, { x: f.x, y: this.hipHeight }, f.facing);
     this.draw(this.joints);

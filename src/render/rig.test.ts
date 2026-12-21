@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUARD_POSE } from '@/input/mirror';
+import { GUARD_POSE } from './sidePose';
 import { groundedHipHeight, RIG, solveRig, STANDING_HIP } from './rig';
 
 describe('rig', () => {
