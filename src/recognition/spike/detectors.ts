@@ -4,9 +4,18 @@
  * lives in SPIKE_THRESHOLDS so the lab can tune it live.
  */
 import { SIDES, type FeatureFrame, type Side } from './features';
+import { DEFAULT_MOVEMENT, MovementDetector } from './movement';
 
 export type DetectionType =
-  'punch-3d' | 'punch-2d' | 'kick-low' | 'kick-high' | 'block-start' | 'block-end';
+  | 'punch-3d'
+  | 'punch-2d'
+  | 'kick-low'
+  | 'kick-high'
+  | 'block-start'
+  | 'block-end'
+  | 'walk-forward-start'
+  | 'walk-back-start'
+  | 'walk-stop';
 
 export interface Detection {
   readonly type: DetectionType;
@@ -15,20 +24,28 @@ export interface Detection {
   readonly t: number;
   /** Best estimate of when the player started the move. */
   readonly onsetT: number;
+  /** Detector-specific strength (punches: peak outward wrist speed, m/s). */
+  readonly strength?: number;
 }
 
 export const SPIKE_THRESHOLDS = {
   punch3d: {
-    /** Elbow must have been bent below this (guard) shortly before the punch. */
-    bentDeg: 110,
-    /** Fires once the elbow opens past this. */
-    extendedDeg: 150,
-    /** Peak wrist speed needed, m/s. */
-    minSpeed: 1.2,
-    /** Bent-to-extended must happen within this window. */
+    /** Fist must have been this close (fraction of arm length) shortly before: guard. */
+    retractedReach: 0.65,
+    /** Fires once the fist is this far out... */
+    extendedReach: 0.88,
+    /** ...with the elbow at least this straight (degrees). */
+    minElbowDeg: 140,
+    /** Peak speed of the fist moving away from the shoulder, m/s. */
+    minSpeed: 1.5,
+    /** Frames that must be moving outward fast (≥ half minSpeed): rejects one-frame jitter. */
+    minFastFrames: 2,
+    /** Guard-to-extended must happen within this window. */
     windowMs: 350,
-    /** Elbow must bend back below this before the same arm can punch again. */
-    rearmDeg: 125,
+    /** Fist must come back closer than this before the same arm can punch again. */
+    rearmReach: 0.72,
+    /** After one arm punches, ignore the other arm for this long (body twist moves it too). */
+    otherArmSuppressMs: 200,
   },
   punch2d: {
     /** Shoulder-to-wrist distance in shoulder widths. */
@@ -53,6 +70,7 @@ export const SPIKE_THRESHOLDS = {
     holdMs: 150,
     releaseMs: 120,
   },
+  movement: { ...DEFAULT_MOVEMENT },
   /** Refractory time after any detection from the same detector. */
   cooldownMs: 250,
 };
@@ -134,6 +152,72 @@ class ExtensionDetector {
     this.armed = false;
     this.lastFire = t;
     return { type: this.type, side: this.side, t, onsetT: onset?.t ?? t };
+  }
+}
+
+interface ReachSample {
+  t: number;
+  reach: number;
+  radial: number;
+}
+
+/**
+ * Punch v2: the fist travels from guard (close to the shoulder) to nearly full reach,
+ * fast, in the direction away from the shoulder, ending at chest height or above.
+ * Bringing a hand up to the face shortens the reach, so it can never fire.
+ */
+class PunchDetector {
+  private readonly samples: ReachSample[] = [];
+  private armed = true;
+  private lastFire = -Infinity;
+
+  constructor(
+    private readonly side: Side,
+    private readonly th: () => SpikeThresholds,
+  ) {}
+
+  update(f: FeatureFrame): Detection | null {
+    const p = this.th().punch3d;
+    const arm = f.arms[this.side];
+    if (!arm.visible || !arm.wristAboveHip || Number.isNaN(arm.reach3d)) {
+      this.samples.length = 0;
+      return null;
+    }
+    this.samples.push({ t: f.t, reach: arm.reach3d, radial: arm.radialSpeed3d });
+    while (this.samples.length > 0 && (this.samples[0]?.t ?? 0) < f.t - p.windowMs) {
+      this.samples.shift();
+    }
+
+    if (!this.armed) {
+      if (arm.reach3d < p.rearmReach) this.armed = true;
+      return null;
+    }
+    if (
+      arm.reach3d < p.extendedReach ||
+      arm.elbowAngle3d < p.minElbowDeg ||
+      !arm.wristAtChestOrAbove ||
+      f.t - this.lastFire < this.th().cooldownMs
+    ) {
+      return null;
+    }
+
+    let lowIdx = -1;
+    for (let i = this.samples.length - 1; i >= 0; i--) {
+      if ((this.samples[i]?.reach ?? Infinity) <= p.retractedReach) {
+        lowIdx = i;
+        break;
+      }
+    }
+    if (lowIdx < 0) return null;
+    const moving = this.samples.slice(lowIdx + 1);
+    const peak = Math.max(0, ...moving.map((s) => s.radial));
+    const fastFrames = moving.filter((s) => s.radial >= p.minSpeed / 2).length;
+    if (peak < p.minSpeed || fastFrames < p.minFastFrames) return null;
+
+    const onset = moving.find((s) => s.radial >= p.minSpeed / 2) ?? moving[0];
+    this.armed = false;
+    this.lastFire = f.t;
+    return { type: 'punch-3d', side: this.side, t: f.t, onsetT: onset?.t ?? f.t, strength: peak };
   }
 }
 
@@ -237,26 +321,16 @@ class BlockDetector {
 /** All spike detectors together. Feed it FeatureFrames, get detections back. */
 export class SpikeRecognizer {
   thresholds: SpikeThresholds;
-  private readonly punch3d: Record<Side, ExtensionDetector>;
+  private readonly punch3d: Record<Side, PunchDetector>;
+  private lastPunch: { side: Side; t: number } | null = null;
   private readonly punch2d: Record<Side, ExtensionDetector>;
   private readonly kicks: Record<Side, KickDetector>;
   private readonly block: BlockDetector;
+  readonly movement = new MovementDetector();
 
   constructor(thresholds: SpikeThresholds = structuredClone(SPIKE_THRESHOLDS)) {
     this.thresholds = thresholds;
     const th = (): SpikeThresholds => this.thresholds;
-    const make3d = (side: Side): ExtensionDetector =>
-      new ExtensionDetector('punch-3d', side, () => {
-        const p = th().punch3d;
-        return {
-          low: p.bentDeg,
-          high: p.extendedDeg,
-          minSpeed: p.minSpeed,
-          windowMs: p.windowMs,
-          rearm: p.rearmDeg,
-          cooldownMs: th().cooldownMs,
-        };
-      });
     const make2d = (side: Side): ExtensionDetector =>
       new ExtensionDetector('punch-2d', side, () => {
         const p = th().punch2d;
@@ -269,7 +343,7 @@ export class SpikeRecognizer {
           cooldownMs: th().cooldownMs,
         };
       });
-    this.punch3d = { left: make3d('left'), right: make3d('right') };
+    this.punch3d = { left: new PunchDetector('left', th), right: new PunchDetector('right', th) };
     this.punch2d = { left: make2d('left'), right: make2d('right') };
     this.kicks = { left: new KickDetector('left', th), right: new KickDetector('right', th) };
     this.block = new BlockDetector(th);
@@ -284,14 +358,33 @@ export class SpikeRecognizer {
     const push = (d: Detection | null): void => {
       if (d) out.push(d);
     };
+    // Punches: both arms are evaluated every frame (to keep their state current), then
+    // arbitrated: one punch per frame (the stronger), and the other arm is ignored briefly
+    // after a punch, because twisting the body moves the guard hand too.
+    const candidates: Detection[] = [];
+    for (const side of SIDES) {
+      const d = this.punch3d[side].update(f);
+      if (d) candidates.push(d);
+    }
+    const best = candidates.sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0))[0];
+    const suppressMs = this.thresholds.punch3d.otherArmSuppressMs;
+    if (
+      best &&
+      !(this.lastPunch && this.lastPunch.side !== best.side && f.t - this.lastPunch.t < suppressMs)
+    ) {
+      out.push(best);
+      this.lastPunch = { side: best.side as Side, t: f.t };
+    }
+
     for (const side of SIDES) {
       const arm = f.arms[side];
       const valid = arm.visible && arm.wristAboveHip;
-      push(this.punch3d[side].update(f.t, arm.elbowAngle3d, arm.wristSpeed3d, valid));
       push(this.punch2d[side].update(f.t, arm.reach2d, arm.wristSpeed2d, valid));
       push(this.kicks[side].update(f));
     }
     push(this.block.update(f));
+    this.movement.params = this.thresholds.movement;
+    push(this.movement.update(f));
     return out;
   }
 }

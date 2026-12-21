@@ -13,12 +13,29 @@ export interface SyntheticPoseOptions {
   readonly ankleLift?: Partial<Record<Side, number>>;
   /** Put both fists by the face (guard / block). */
   readonly guard?: boolean;
+  /** Exact world positions (metres) for an arm's elbow and wrist; overrides `elbow`. */
+  readonly arms?: Partial<Record<Side, ArmOverride>>;
 }
 
-interface P3 {
-  x: number;
-  y: number;
-  z: number;
+export interface P3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface ArmOverride {
+  readonly elbow: P3;
+  readonly wrist: P3;
+}
+
+/** Linear blend between two arm positions (0 = a, 1 = b). */
+export function lerpArm(a: ArmOverride, b: ArmOverride, k: number): ArmOverride {
+  const l = (p: P3, q: P3): P3 => ({
+    x: p.x + (q.x - p.x) * k,
+    y: p.y + (q.y - p.y) * k,
+    z: p.z + (q.z - p.z) * k,
+  });
+  return { elbow: l(a.elbow, b.elbow), wrist: l(a.wrist, b.wrist) };
 }
 
 const UPPER_ARM = 0.28;
@@ -30,9 +47,12 @@ function project(p: P3): Point {
 }
 
 export function syntheticPose(opts: SyntheticPoseOptions = {}): PoseData {
-  const world: P3[] = Array.from({ length: POSE_LANDMARK_COUNT }, () => ({ x: 0, y: 0, z: 0 }));
+  const world: { x: number; y: number; z: number }[] = Array.from(
+    { length: POSE_LANDMARK_COUNT },
+    () => ({ x: 0, y: 0, z: 0 }),
+  );
   const set = (i: number, p: P3): void => {
-    world[i] = p;
+    world[i] = { ...p };
   };
 
   set(POSE.nose, { x: 0, y: -0.72, z: -0.05 });
@@ -48,12 +68,16 @@ export function syntheticPose(opts: SyntheticPoseOptions = {}): PoseData {
     const shoulder = { x: sx, y: -0.5, z: 0 };
     const elbowIdx = side === 'left' ? POSE.leftElbow : POSE.rightElbow;
     const wristIdx = side === 'left' ? POSE.leftWrist : POSE.rightWrist;
-    if (opts.guard) {
+    const override = opts.arms?.[side];
+    if (override) {
+      set(elbowIdx, override.elbow);
+      set(wristIdx, override.wrist);
+    } else if (opts.guard) {
       set(elbowIdx, { x: sx * 0.8, y: -0.4, z: -0.15 });
       set(wristIdx, { x: sx * 0.35, y: -0.68, z: -0.2 });
     } else {
       // Upper arm points straight at the camera; forearm bends upward by (180 - angle).
-      const angle = opts.elbow?.[side] ?? 90;
+      const angle = opts.elbow?.[side] ?? 60;
       const bend = ((180 - angle) * Math.PI) / 180;
       const elbow = { x: sx, y: shoulder.y, z: -UPPER_ARM };
       set(elbowIdx, elbow);
