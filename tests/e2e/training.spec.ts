@@ -30,17 +30,17 @@ test('keyboard: walk to the dummy, punch and kick it', async ({ page }) => {
   const start = await training(page);
   expect(start).not.toBeNull();
 
+  // Wait for outcomes, not fixed times: CI has no GPU, so frames (and the sim) run slower.
   await page.keyboard.down('KeyD');
-  await page.waitForTimeout(1500);
+  await expect
+    .poll(async () => (await training(page))!.fx, { timeout: 30_000 })
+    .toBeGreaterThan(start!.fx + 1);
   await page.keyboard.up('KeyD');
-  const walked = (await training(page))!;
-  expect(walked.fx).toBeGreaterThan(start!.fx + 1);
 
   for (const key of ['KeyK', 'KeyJ', 'KeyU']) {
     await page.keyboard.press(key);
     await page.waitForTimeout(450);
   }
-  const after = (await training(page))!;
-  expect(after.hp).toBeLessThan(100);
+  await expect.poll(async () => (await training(page))!.hp, { timeout: 30_000 }).toBeLessThan(100);
   expect(errors).toEqual([]);
 });
