@@ -1,6 +1,8 @@
 /**
- * Training arena: your fighter copies your body live (mirroring) and performs authored
- * attacks when a move is recognised, against a training dummy. Keyboard works too.
+ * Training arena. Left: a front copy of you, straight from the camera (shows tracking
+ * quality). Centre: your side-view fighter, which follows your crouch, hops, lean and hand
+ * height and performs authored moves when one is recognised, against a dummy.
+ * Keyboard works too.
  */
 import Phaser from 'phaser';
 import { FixedStep } from '@/core/sim/fixedStep';
@@ -16,6 +18,7 @@ import { KeyboardInput, mergeInputs } from '@/input/keyboard';
 import { MotionInput } from '@/input/motion';
 import { FLOOR_Y, toScreen } from '@/render/arenaView';
 import { DummyView, FighterView } from '@/render/fighterView';
+import { FrontCopyView } from '@/render/frontCopyView';
 import { drawOverlay } from '@/lab/overlay';
 import { TrainingOverlay } from '@/ui/trainingOverlay';
 
@@ -31,6 +34,7 @@ export class TrainingScene extends Phaser.Scene {
   private motion!: MotionInput;
   private keyboard!: KeyboardInput;
   private fighter!: FighterView;
+  private front!: FrontCopyView;
   private dummy!: DummyView;
   private overlay!: TrainingOverlay;
   private hud!: Phaser.GameObjects.Text;
@@ -79,6 +83,12 @@ export class TrainingScene extends Phaser.Scene {
       .setDepth(30);
 
     this.motion = new MotionInput();
+    this.front = new FrontCopyView(this, { x: 24, y: 64, w: 230, h: 300 });
+    this.motion.onDetection = (d) => {
+      if (d.type === 'punch-3d' && d.side !== 'both')
+        this.front.flashHand(d.side, performance.now());
+      this.overlay.teach.addDetection(d);
+    };
     this.keyboard = new KeyboardInput();
     this.overlay = new TrainingOverlay(this.motion);
     this.input.keyboard?.on('keydown-C', () => this.motion.recenter());
@@ -89,7 +99,7 @@ export class TrainingScene extends Phaser.Scene {
       this.overlay.destroy();
     });
     // Read-only handle for browser tests and console debugging.
-    Object.assign(window, { mfDebug: { training: () => this.state } });
+    Object.assign(window, { mfDebug: { training: () => this.state, motion: () => this.motion } });
     this.game.events.emit('ready');
   }
 
@@ -108,11 +118,18 @@ export class TrainingScene extends Phaser.Scene {
       this.handleEvents(events);
     }
 
-    this.fighter.update(this.state.fighter, this.motion.mirror, delta);
+    this.fighter.update(this.state.fighter, this.motion.posture, delta);
+    this.front.aspect = this.motion.postureReader.aspect;
+    this.front.update(
+      this.motion.status.phase === 'tracking' ? (this.motion.latest?.pose ?? null) : undefined,
+      delta,
+      performance.now(),
+    );
     this.dummy.update(this.state.dummy, delta);
     this.drawEffects(delta);
     this.drawMovement();
     this.updateHud();
+    this.overlay.update(performance.now());
     this.overlay.drawSkeleton((ctx) => drawOverlay(ctx, this.motion.latest, { limbs: new Set() }));
   }
 

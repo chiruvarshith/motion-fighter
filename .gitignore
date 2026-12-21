@@ -17,3 +17,7 @@ public/mediapipe/
 
 # Raw lab reports can contain body-point recordings: keep them local (public repo).
 docs/spike/*.json
+
+# Teach-your-moves recordings hold body points: keep them local (public repo)
+mf-teach-*.json
+recordings/

@@ -3,6 +3,7 @@
  * camera thumbnail with the tracked skeleton, so you can compare yourself with the fighter.
  */
 import type { MotionInput, MotionStatus } from '@/input/motion';
+import { TeachOverlay } from './teachOverlay';
 import './trainingOverlay.css';
 
 export class TrainingOverlay {
@@ -10,6 +11,8 @@ export class TrainingOverlay {
   private readonly panel: HTMLDivElement;
   private readonly message: HTMLParagraphElement;
   private readonly pip: HTMLDivElement;
+  private readonly teachButton: HTMLButtonElement;
+  readonly teach: TeachOverlay;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D | null;
 
@@ -22,7 +25,8 @@ export class TrainingOverlay {
     this.panel.innerHTML = `
       <h2>Training</h2>
       <p>Stand 2–3 m from the camera with your whole body in view, in your fighting stance.
-      Your fighter copies your body; recognised punches, kicks, blocks and steps become real moves.</p>
+      On the left, a copy of you shows exactly what the camera tracks. Your fighter follows your
+      crouch, hops, lean and hands; recognised punches, kicks, blocks and steps become real moves.</p>
       <div class="mf-buttons">
         <button class="mf-primary" data-act="camera">Start camera</button>
         <button data-act="keyboard">Use keyboard only</button>
@@ -59,9 +63,20 @@ export class TrainingOverlay {
     });
     this.pip.append(inner, toggle);
 
-    this.root.append(this.panel, this.pip);
+    this.teachButton = document.createElement('button');
+    this.teachButton.className = 'mf-teach-btn mf-hidden';
+    this.teachButton.textContent = '● Teach your moves (3 min)';
+    this.teachButton.addEventListener('click', () => this.teach.open());
+
+    this.root.append(this.panel, this.pip, this.teachButton);
+    this.teach = new TeachOverlay(this.root, motion);
     document.getElementById('game')?.append(this.root);
     motion.onStatus = (s) => this.onStatus(s);
+  }
+
+  update(now: number): void {
+    this.teach.update(now);
+    this.teachButton.disabled = this.teach.running;
   }
 
   drawSkeleton(draw: (ctx: CanvasRenderingContext2D) => void): void {
@@ -79,6 +94,7 @@ export class TrainingOverlay {
     if (s.phase === 'tracking') {
       this.panel.classList.add('mf-hidden');
       this.pip.classList.remove('mf-hidden');
+      this.teachButton.classList.remove('mf-hidden');
     }
   }
 }
