@@ -59,6 +59,8 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      # deploy-pages reads the uploaded artifact's metadata through the Actions API.
+      actions: read
     concurrency:
       group: pages
       cancel-in-progress: false
