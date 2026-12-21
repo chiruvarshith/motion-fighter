@@ -1,0 +1,261 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0b10;
+  --panel: #15151d;
+  --line: #2a2a36;
+  --text: #ecebf2;
+  --muted: #8a8794;
+  --accent: #f97316;
+  --ok: #4ade80;
+  --err: #f87171;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: 14px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+.privacy {
+  margin: 0;
+  color: var(--muted);
+  flex: 1;
+}
+.back {
+  color: var(--muted);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 16px;
+  padding: 16px 20px;
+}
+@media (max-width: 1100px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+.stage {
+  position: relative;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+.mirror {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(-1);
+}
+.cam,
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cam.hidden-video {
+  visibility: hidden;
+}
+.flash {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+.flash.show {
+  animation: flash 0.7s ease-out;
+}
+@keyframes flash {
+  0% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.test-banner {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  padding: 14px 18px;
+  background: rgba(11, 11, 16, 0.88);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+.test-banner h3 {
+  margin: 0 0 6px;
+}
+.test-banner p {
+  margin: 0 0 8px;
+}
+.timer {
+  font-size: 28px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.hidden {
+  display: none;
+}
+.controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+}
+.status {
+  color: var(--muted);
+}
+.status.error {
+  color: var(--err);
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.panel h2 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+.panel h3 {
+  font-size: 13px;
+  margin: 10px 0 4px;
+}
+details.panel summary {
+  cursor: pointer;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.row.small input {
+  width: 90px;
+}
+.row-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: var(--text);
+  background: #22222c;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+button {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111;
+  font-weight: 600;
+}
+button.small {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 3px 4px;
+  vertical-align: top;
+}
+.stats th {
+  color: var(--muted);
+  font-weight: 500;
+  width: 40%;
+}
+table.grid {
+  margin-top: 10px;
+  font-size: 12px;
+}
+table.grid th {
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.muted {
+  color: var(--muted);
+}
+.log {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  max-height: 220px;
+  overflow: auto;
+}
+.test-list {
+  padding-left: 20px;
+}
+.test-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+}
+.test-list li.done span {
+  color: var(--ok);
+}
+input.actual {
+  width: 70px;
+}

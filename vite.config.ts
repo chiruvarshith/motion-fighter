@@ -22,6 +22,12 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        lab: fileURLToPath(new URL('./lab.html', import.meta.url)),
+      },
+    },
     target: 'es2022',
     sourcemap: true,
     chunkSizeWarningLimit: 2000, // Phaser alone is ~1.2 MB

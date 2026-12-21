@@ -24,12 +24,24 @@ export class BootScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(cx, cy + 30, `M0 foundations · sim ${SIM_HZ} Hz · v${__APP_VERSION__}`, {
+      .text(cx, cy + 30, `M1 tracking spike · sim ${SIM_HZ} Hz · v${__APP_VERSION__}`, {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#8a8794',
       })
       .setOrigin(0.5);
+
+    const lab = this.add
+      .text(cx, cy + 110, 'Open the Tracking Lab →', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '26px',
+        color: '#f97316',
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    lab.on('pointerover', () => lab.setColor('#fdba74'));
+    lab.on('pointerout', () => lab.setColor('#f97316'));
+    lab.on('pointerup', () => window.location.assign(`${import.meta.env.BASE_URL}lab.html`));
 
     // Exposed for the Playwright smoke test.
     this.game.events.emit('ready');
