@@ -34,9 +34,10 @@ for (const mode of ['worker', 'main'] as const) {
     await expect(page.locator('.status')).toHaveText(/^Tracking: lite model/, {
       timeout: 90_000,
     });
-    // Tracking results keep arriving.
-    await expect(page.locator('.stats')).toContainText(/Tracking\s*[1-9]\d*\.\d fps/, {
-      timeout: 15_000,
+    // Tracking results keep arriving. Only check "not zero": CI runners have no GPU, so
+    // there it runs at well under 1 fps. Real speed is measured in the lab's benchmark.
+    await expect(page.locator('.stats')).toContainText(/Tracking\s*(?!0\.0 )\d+\.\d fps/, {
+      timeout: 30_000,
     });
     expect(errors).toEqual([]);
   });
