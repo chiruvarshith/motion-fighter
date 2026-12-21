@@ -3,7 +3,7 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** M1 tool built · waiting for your webcam test data · **Last updated:** 2026-12-21
+**Status:** training arena prototype live (avatar copies you, hits a dummy) · tuning tracking by playing · **Last updated:** 2026-12-21
 **Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
@@ -382,9 +382,9 @@ Rules: keep an **asset log** (prompt, model, date, file) for every generated ass
 - [x] **You:** benchmark #1 on the M1 laptop (results in `docs/spike/README.md`): **speed and delay pass**
 - [x] Playtest feedback round 1 → fixes (see below): smoothing, punch detector v2, arm arbitration, left/right check
 - [x] Step-to-walk movement prototype (forward / back / stop) + live movement bar + guided tests
-- [ ] **You:** run all guided tests (now including walking) with the new detectors, send summary + JSON
-- [ ] **You:** repeat a few tests in 2–3 lighting conditions and distances
-- [ ] Analyse the data; tune thresholds; decide facing vs angled stance (D8) and default model/mode
+- [x] ~~Guided-test round with the new detectors~~ → replaced (D11): calibrating before seeing an avatar was hard, so tuning now happens **in the training arena**, watching the fighter copy you. The lab stays as a diagnostics tool.
+- [ ] **You:** play the training arena; tell me which moves fire wrongly or not at all, and where the avatar doesn't match your body
+- [ ] Tune thresholds from that; decide facing vs angled stance (D8) and default model/mode
 - [ ] Finalise `docs/adr/0002-tracking.md` with the numbers and the GO / NO-GO call
 
 **Early numbers (Chrome fake camera on the M1, 20 fps source, no person):** lite pose model ≈ 15–18 ms per frame on GPU, hand model ≈ 11–13 ms, capture → result ≈ 35–45 ms. In worker mode the page stays at 60 fps with no long tasks. Real-camera numbers are still needed.
@@ -407,6 +407,20 @@ Each fix has a unit test reproducing the problem.
 - Hands and pose in one worker don't fit in a 33 ms frame (17–20 fps), and "only when hands raised" gating doesn't help in a fighting stance. Specials (M8) need hands in a parallel worker or only during a special-move window.
 
 - **Exit:** ≥ 25 fps tracking, ≤ 150 ms latency, punches detected reliably. Otherwise adjust design before continuing.
+
+### Training arena prototype (pulled forward from M3–M5, 2026-12-21)
+
+Open the game → **Start training** (works with camera or keyboard).
+
+- [x] Side-view placeholder fighter rig (10 bones, near/far limbs, feet stay on the floor) — `src/render/rig.ts`
+- [x] **Mirroring channel v1**: your 3D pose is projected onto the side view (toward the camera = forward), so the fighter copies your arms, legs, lean and crouch live; bones pointing sideways fall back to the guard pose — `src/input/mirror.ts`
+- [x] Authored punch / kick / block / walk animations blended over the mirrored pose, timed by frame data so the pose peaks on the hit frame — `src/render/actionClips.ts`
+- [x] Deterministic training sim: walking, spacing, move frame data, 8-frame input buffer, auto-lunge, hits, knockback, dummy HP, KO and reset — `src/core/combat/` (unit tested)
+- [x] Motion and keyboard both produce the same commands (A/D walk, J/K punch, U/I kick, Shift = high, Space block)
+- [x] Hit-stop, screen shake, hit sparks, damage numbers, dummy wobble/flash, HP bar
+- [x] Camera thumbnail (mirrored, with skeleton) so you can compare yourself with the fighter; movement bar; detection feed with delay
+- [x] Standing spot set automatically once you stand still for 0.7 s (C to reset)
+- [x] Browser test: walk up and hit the dummy with the keyboard
 
 ### M2: Motion input pipeline
 
@@ -601,6 +615,7 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 | D2  | Campaign hero         | **Pick a character**; each has its own move list and specials tree unlocked by winning                                                   |
 | D3  | Moving & control feel | **Explicit step gestures** for walking; **everything else mirrored cosmetically**; actions only from strict, pre-taught poses (§1, §4.2) |
 | D7  | Project home          | **Own repo** at `~/Documents/motion-fighter`                                                                                             |
+| D11 | How to tune tracking  | **In the game, with the avatar copying you**, instead of a separate calibration/test pass first (your request, 2026-12-21)               |
 
 ### Still open 🔶
 
