@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+# Large raw generations stay out of git; see docs/assets.md (to be added)
+assets/raw/**
+!assets/raw/.gitkeep
