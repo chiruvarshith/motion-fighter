@@ -1,7 +1,7 @@
 import type { TrackerConfig, TrackingSample } from '@/tracking/types';
 import type { SpikeThresholds } from '@/recognition/spike/detectors';
 import type { TestScore } from './guidedTests';
-import { fmt, percentile } from './stats';
+import { fmt, percentile } from '@/util/stats';
 
 export interface EnvironmentInfo {
   readonly userAgent: string;

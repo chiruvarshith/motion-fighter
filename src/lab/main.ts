@@ -42,7 +42,7 @@ import {
   type RecordedFrame,
   type Recording,
 } from './report';
-import { fmt, percentile, RollingStat } from './stats';
+import { fmt, percentile, RollingStat } from '@/util/stats';
 
 // ---------------------------------------------------------------- state
 
