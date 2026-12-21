@@ -16,9 +16,19 @@ export interface MovementParams {
   readonly walkZone: number;
   /** The step must be held this long before walking starts (ignores weight shifts). */
   readonly holdMs: number;
+  /** Standing spot is set automatically once the hips stay this still... */
+  readonly settleMs: number;
+  /** ...within this distance (shoulder widths). */
+  readonly settleRange: number;
 }
 
-export const DEFAULT_MOVEMENT: MovementParams = { deadZone: 0.35, walkZone: 0.6, holdMs: 120 };
+export const DEFAULT_MOVEMENT: MovementParams = {
+  deadZone: 0.35,
+  walkZone: 0.6,
+  holdMs: 120,
+  settleMs: 700,
+  settleRange: 0.15,
+};
 
 export type MoveState = 'stand' | 'forward' | 'back';
 
@@ -27,6 +37,8 @@ export class MovementDetector {
   private center: number | null = null;
   private state: MoveState = 'stand';
   private pending: { state: MoveState; since: number } | null = null;
+  /** While looking for the standing spot: where the hips started being still. */
+  private settling: { x: number; since: number } | null = null;
   /** Latest offset from centre in shoulder widths; positive = toward screen right. */
   offset = 0;
   /** Which way the player's fighter faces on screen; forward = that direction. */
@@ -45,12 +57,23 @@ export class MovementDetector {
   /** Use the player's current position as the standing spot. */
   recenter(): void {
     this.center = null;
+    this.settling = null;
+    this.state = 'stand';
+    this.pending = null;
+    this.offset = 0;
   }
 
   update(f: FeatureFrame): Detection | null {
     if (!f.hipsVisible) return null;
     if (this.center === null) {
-      this.center = f.hipX;
+      // Wait until the player stands still, so walking into view doesn't set a wrong spot.
+      const p = this.params;
+      if (!this.settling || Math.abs(f.hipX - this.settling.x) / f.shoulderWidth > p.settleRange) {
+        this.settling = { x: f.hipX, since: f.t };
+      } else if (f.t - this.settling.since >= p.settleMs) {
+        this.center = f.hipX;
+        this.settling = null;
+      }
       return null;
     }
     // Raw image x grows to the camera's right = the player's left. The screen shows a
