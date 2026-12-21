@@ -9,8 +9,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "pnpm typecheck && vite build",
+    "dev": "pnpm assets && vite",
+    "build": "pnpm typecheck && pnpm assets && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "eslint .",
@@ -19,9 +19,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build",
+    "assets": "node scripts/copy-mediapipe-wasm.mjs",
+    "postinstall": "pnpm assets"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "phaser": "^3.90.0"
   },
   "devDependencies": {

@@ -11,3 +11,6 @@ test-results
 # Large raw generations stay out of git; see docs/assets.md (to be added)
 assets/raw/**
 !assets/raw/.gitkeep
+
+# Copied from node_modules by scripts/copy-mediapipe-wasm.mjs
+public/mediapipe/

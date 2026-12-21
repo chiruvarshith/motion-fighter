@@ -4,3 +4,4 @@ playwright-report
 test-results
 pnpm-lock.yaml
 assets
+public/mediapipe
