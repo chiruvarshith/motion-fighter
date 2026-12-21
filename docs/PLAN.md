@@ -379,18 +379,32 @@ Rules: keep an **asset log** (prompt, model, date, file) for every generated ass
 - [x] Guided tests (idle, punches facing + angled, kicks, blocks) scoring recall, false positives and move→detect delay
 - [x] Report: copyable summary + full JSON with body-point recordings (first labelled clips for M2)
 - [x] Unit tests for detectors (incl. the foreshortening case) + browser tests with a fake camera
-- [ ] **You:** run the benchmark and all guided tests on the M1 laptop, send the summary + JSON
+- [x] **You:** benchmark #1 on the M1 laptop (results in `docs/spike/README.md`): **speed and delay pass**
+- [x] Playtest feedback round 1 → fixes (see below): smoothing, punch detector v2, arm arbitration, left/right check
+- [x] Step-to-walk movement prototype (forward / back / stop) + live movement bar + guided tests
+- [ ] **You:** run all guided tests (now including walking) with the new detectors, send summary + JSON
 - [ ] **You:** repeat a few tests in 2–3 lighting conditions and distances
 - [ ] Analyse the data; tune thresholds; decide facing vs angled stance (D8) and default model/mode
 - [ ] Finalise `docs/adr/0002-tracking.md` with the numbers and the GO / NO-GO call
 
 **Early numbers (Chrome fake camera on the M1, 20 fps source, no person):** lite pose model ≈ 15–18 ms per frame on GPU, hand model ≈ 11–13 ms, capture → result ≈ 35–45 ms. In worker mode the page stays at 60 fps with no long tasks. Real-camera numbers are still needed.
 
+**Playtest round 1 (2026-12-21): what was wrong and what changed**
+
+| Problem you saw                               | Cause                                                                                                                           | Fix                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hand brought near the face counted as a punch | Only the elbow angle was checked, and 3D landmarks jitter a few cm per frame (looks like >1 m/s at 30 fps), worst near the face | **One-Euro smoothing** on all landmarks; **punch v2** needs the fist to travel from guard (≤ 65 % of arm length) to nearly full reach (≥ 88 %) quickly, moving _away from the shoulder_ over 2+ frames, ending at chest height or above. Bringing a hand to the face _shortens_ the reach, so it can't fire |
+| Left and right punches mixed up               | When one arm punches, the body twists and the guard arm moves too; both could fire                                              | **Arm arbitration**: one punch per frame (the faster arm), and the other arm is ignored for 200 ms after a punch. Plus a **left/right check** in Calibration in case a camera mirrors the image                                                                                                             |
+| Moving forward/back did nothing               | Not built yet (planned for M5)                                                                                                  | Pulled forward: **step sideways to walk** (hips, so leaning doesn't move you), with a dead zone, hold time and live movement bar                                                                                                                                                                            |
+
+Each fix has a unit test reproducing the problem.
+
 **Lessons so far:**
 
 - The normal fight stance (fists up by the chin) looks like a block. **Block needs its own distinct pose** (fists together, covering the face). This affects the move-list design.
 - Kick height must be judged at the top of the lift, not when the kick is first detected.
 - MediaPipe in a module worker needs a separate loader URL per model (browser caches ES-module imports).
+- Hands and pose in one worker don't fit in a 33 ms frame (17–20 fps), and "only when hands raised" gating doesn't help in a fighting stance. Specials (M8) need hands in a parallel worker or only during a special-move window.
 
 - **Exit:** ≥ 25 fps tracking, ≤ 150 ms latency, punches detected reliably. Otherwise adjust design before continuing.
 

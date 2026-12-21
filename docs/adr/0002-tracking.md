@@ -39,7 +39,18 @@ reports.
 
 ## Measurements
 
-_To be filled in from the lab reports (`docs/spike/`)._
+**Benchmark #1** (M1 MacBook, FaceTime HD 720p @ 30 fps, Chrome 158), full table in
+`docs/spike/README.md`:
+
+- full model · worker · GPU: **29.8 fps**, pose 17.7 ms (p95 21.9), capture→result **30 ms**
+  (p95 34), page 60 fps, no long tasks. Lite costs the same here; heavy only reaches 23.6 fps.
+- Hands every frame in the same worker: 17–20 fps. Gating by "hands above shoulders" doesn't
+  help in a fighting stance.
+- CPU fallback (lite): 28.9 fps.
+
+**Speed and delay pass the M1 bar.** Detection accuracy: playtest round 1 found misfires
+(hand-to-face counted as a punch, left/right mix-ups); detectors reworked (punch v2, smoothing,
+arm arbitration). Guided-test numbers pending.
 
 ## Decision
 
