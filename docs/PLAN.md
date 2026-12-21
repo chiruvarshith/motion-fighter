@@ -3,7 +3,7 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** training arena prototype live (avatar copies you, hits a dummy) · tuning tracking by playing · **Last updated:** 2026-12-21
+**Status:** training arena v2 (front copy + smooth side fighter) · waiting for your teach-your-moves recording · **Last updated:** 2026-12-21
 **Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
@@ -383,7 +383,9 @@ Rules: keep an **asset log** (prompt, model, date, file) for every generated ass
 - [x] Playtest feedback round 1 → fixes (see below): smoothing, punch detector v2, arm arbitration, left/right check
 - [x] Step-to-walk movement prototype (forward / back / stop) + live movement bar + guided tests
 - [x] ~~Guided-test round with the new detectors~~ → replaced (D11): calibrating before seeing an avatar was hard, so tuning now happens **in the training arena**, watching the fighter copy you. The lab stays as a diagnostics tool.
-- [ ] **You:** play the training arena; tell me which moves fire wrongly or not at all, and where the avatar doesn't match your body
+- [x] Playtest round 2 (2026-12-21): left/right punches still mixed up; side fighter glitchy; converting the front view to a side view doesn't work well → v2 below (D12, D13)
+- [ ] **You:** in the training arena, press **Teach your moves (3 min)**, download the recording and send it (ideally one facing the camera and one angled)
+- [ ] Find the real cause of the left/right mix-ups from the recording (`pnpm replay <file>`), fix, and keep the recording as a regression test
 - [ ] Tune thresholds from that; decide facing vs angled stance (D8) and default model/mode
 - [ ] Finalise `docs/adr/0002-tracking.md` with the numbers and the GO / NO-GO call
 
@@ -413,7 +415,7 @@ Each fix has a unit test reproducing the problem.
 Open the game → **Start training** (works with camera or keyboard).
 
 - [x] Side-view placeholder fighter rig (10 bones, near/far limbs, feet stay on the floor) — `src/render/rig.ts`
-- [x] **Mirroring channel v1**: your 3D pose is projected onto the side view (toward the camera = forward), so the fighter copies your arms, legs, lean and crouch live; bones pointing sideways fall back to the guard pose — `src/input/mirror.ts`
+- [x] ~~Mirroring channel v1: 3D pose projected onto the side view~~ → removed in v2. It relied on depth (distance from the camera), the noisiest thing the tracker estimates, so limbs jittered and snapped
 - [x] Authored punch / kick / block / walk animations blended over the mirrored pose, timed by frame data so the pose peaks on the hit frame — `src/render/actionClips.ts`
 - [x] Deterministic training sim: walking, spacing, move frame data, 8-frame input buffer, auto-lunge, hits, knockback, dummy HP, KO and reset — `src/core/combat/` (unit tested)
 - [x] Motion and keyboard both produce the same commands (A/D walk, J/K punch, U/I kick, Shift = high, Space block)
@@ -421,6 +423,14 @@ Open the game → **Start training** (works with camera or keyboard).
 - [x] Camera thumbnail (mirrored, with skeleton) so you can compare yourself with the fighter; movement bar; detection feed with delay
 - [x] Standing spot set automatically once you stand still for 0.7 s (C to reset)
 - [x] Browser test: walk up and hit the dummy with the keyboard
+
+**v2 after playtest round 2 (D12, D13):**
+
+- [x] **Front copy** (left panel): a mirror-image figure drawn straight from the camera's 2D points, no conversion, so it shows exactly what's tracked. Orange glove = your left hand, blue = your right, in both views; the glove glows when that hand's punch is recognised — `src/render/frontCopyView.ts`
+- [x] **Side fighter follows only what a front camera sees reliably**: crouch, hop, sideways lean (as forward/back lean) and each hand's height, all from 2D image points and eased; everything else is smooth authored animation — `src/input/posture.ts`, `src/render/posturePose.ts`
+- [x] **Teach your moves** (≈3 min, on a beat, pauses when you leave the view): idle, 10 right / 10 left / 12 mixed punches, low kicks both legs, high kicks, blocks, steps. Live per-rep dots (correct / wrong side / missed), results table with a left/right punch confusion table, download / copy summary. Recording = body points only, stays local until you send it — `src/recognition/teach/`, `src/ui/teachOverlay.ts`
+- [x] `pnpm replay <recording> [--set punch3d.extendedReach=0.85]` re-scores a recording with the current or changed detectors (live vs replay), for tuning on real movements
+- [x] Browser test: camera screen, teach session start/pause/stop
 
 ### M2: Motion input pipeline
 
@@ -485,6 +495,7 @@ _(This is your original "first prototype" list, items 1–6.)_
 
 ### M6: Art, hybrid animation & game feel
 
+- **Target look (your request, 2026-12-21):** detailed, attractive, hand-drawn-quality 2D fighters at the level of a commercial 2D fighting game (Street Fighter-class polish), with our **own original** characters and style. Stick figures are only for the trial phase. Movement must look smooth and flowing: authored animation carries the quality, your body only nudges it.
 - [ ] 🎨 Art direction locked (mood board, palette, style guide)
 - [ ] 🎨 Hero character design + turnaround
 - [ ] 🎨 Hero body-part sheet → sliced into parts
@@ -609,13 +620,15 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 
 ### Decided (2026-12-21)
 
-| #   | Decision              | Answer                                                                                                                                   |
-| --- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Animation system      | **Custom cutout-bone rig** + our own editor tooling (§5.1)                                                                               |
-| D2  | Campaign hero         | **Pick a character**; each has its own move list and specials tree unlocked by winning                                                   |
-| D3  | Moving & control feel | **Explicit step gestures** for walking; **everything else mirrored cosmetically**; actions only from strict, pre-taught poses (§1, §4.2) |
-| D7  | Project home          | **Own repo** at `~/Documents/motion-fighter`                                                                                             |
-| D11 | How to tune tracking  | **In the game, with the avatar copying you**, instead of a separate calibration/test pass first (your request, 2026-12-21)               |
+| #   | Decision              | Answer                                                                                                                                                                                               |
+| --- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Animation system      | **Custom cutout-bone rig** + our own editor tooling (§5.1)                                                                                                                                           |
+| D2  | Campaign hero         | **Pick a character**; each has its own move list and specials tree unlocked by winning                                                                                                               |
+| D3  | Moving & control feel | **Explicit step gestures** for walking; **everything else mirrored cosmetically**; actions only from strict, pre-taught poses (§1, §4.2)                                                             |
+| D7  | Project home          | **Own repo** at `~/Documents/motion-fighter`                                                                                                                                                         |
+| D11 | How to tune tracking  | **In the game, with the avatar copying you**, instead of a separate calibration/test pass first (your request, 2026-12-21)                                                                           |
+| D12 | Avatar following      | **Front copy + side fighter**: a front-view copy shows exact tracking; the side fighter uses authored moves plus only reliable signals (crouch, hop, lean, hand height). No front→side 3D conversion |
+| D13 | Fixing accuracy       | **Teach-your-moves recordings** as ground truth: tune detectors on your real movements, keep recordings as regression tests (local only)                                                             |
 
 ### Still open 🔶
 
