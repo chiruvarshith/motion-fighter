@@ -21,7 +21,8 @@
     "test:e2e": "playwright test",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build",
     "assets": "node scripts/copy-mediapipe-wasm.mjs",
-    "postinstall": "pnpm assets"
+    "postinstall": "pnpm assets",
+    "replay": "tsx --tsconfig tsconfig.json tools/replay.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",
@@ -35,6 +36,7 @@
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.5",
