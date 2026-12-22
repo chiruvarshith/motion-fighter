@@ -3,7 +3,7 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** training arena v2 (front copy + smooth side fighter) · waiting for your teach-your-moves recording · **Last updated:** 2026-12-21
+**Status:** training arena v2 · fixing avatar following · waiting for your teach-your-moves recording · **Last updated:** 2026-12-22
 **Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
@@ -39,6 +39,18 @@ All actions are **taught to the player before their first fight** and listed in 
 3. **Fair:** hits are earned. Spacing, timing, blocking and dodging matter; flailing doesn't win.
 4. **Physical but playable:** sessions are tiring by nature, so fights are short, there are rest beats, and nothing needs a huge room.
 5. **Polished:** hit-stop, particles, sound, screen shake, and smooth animation from day one of real art.
+
+### One app, several motion experiences (decided 2026-12-22)
+
+Motion Fighter is the first part of a **single application** that hosts several experiences built on the same webcam body/hand tracker (`src/tracking/`), all running privately in the browser:
+
+| Experience                    | What it is                                            | When                                             |
+| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------ |
+| **Motion Fighter** (the game) | This plan                                             | Now (main focus)                                 |
+| **Sign Translator**           | Live sign language → English text (later also speech) | After the game is well along (see **S1** in §11) |
+| More later                    | New ideas get added here as their own experience      | —                                                |
+
+The tracking, smoothing, recording and replay tools are shared; each experience has its own screens and logic. The title screen becomes a **home menu** listing them.
 
 ---
 
@@ -432,6 +444,12 @@ Open the game → **Start training** (works with camera or keyboard).
 - [x] `pnpm replay <recording> [--set punch3d.extendedReach=0.85]` re-scores a recording with the current or changed detectors (live vs replay), for tuning on real movements
 - [x] Browser test: camera screen, teach session start/pause/stop
 
+**Playtest round 3 (2026-12-22):** front copy showed only head + shoulders and the side fighter didn't follow. Cause: hips out of view (close to the camera / sitting) made the posture reader drop everything, and the front copy hid every unsure point.
+
+- [x] Arms are read even when the hips are out of view (hip position estimated from shoulder width); crouch / lean / hop only with hips in view
+- [x] Front copy draws unsure points faded instead of hiding them, anchors on the shoulders when the feet aren't visible, and says **"Step back"** when your legs are out of view
+- [x] Side fighter's arm **reaches** as far as the punch detector measures your reach, and its **knee lifts** with yours (so the avatar shows what the detector sees)
+
 ### M2: Motion input pipeline
 
 - [ ] One-Euro filter on landmarks; confidence handling; "tracking lost" event
@@ -495,7 +513,7 @@ _(This is your original "first prototype" list, items 1–6.)_
 
 ### M6: Art, hybrid animation & game feel
 
-- **Target look (your request, 2026-12-21):** detailed, attractive, hand-drawn-quality 2D fighters at the level of a commercial 2D fighting game (Street Fighter-class polish), with our **own original** characters and style. Stick figures are only for the trial phase. Movement must look smooth and flowing: authored animation carries the quality, your body only nudges it.
+- **Target look (your request, 2026-12-21):** detailed, attractive, hand-drawn-quality 2D fighters at the level of commercial fighting games (Street Fighter / Tekken-class polish, in 2D), with our **own original** characters and style. Stick figures are only for the trial phase. Movement must look smooth and flowing: authored animation carries the quality, your body only nudges it.
 - [ ] 🎨 Art direction locked (mood board, palette, style guide)
 - [ ] 🎨 Hero character design + turnaround
 - [ ] 🎨 Hero body-part sheet → sliced into parts
@@ -587,6 +605,21 @@ _(This is your original "first prototype" list, items 1–6.)_
 - [ ] Network stats overlay; testing with simulated lag
 - **Exit:** smooth online fight at ≤ 100 ms ping.
 
+### S1: Sign Translator (second experience in the app; starts after the game is well along)
+
+Live translation of sign language into English text, in the same app, using the same tracker (pose + **hands**, which Motion Fighter keeps off for speed).
+
+- [ ] 🔶 Choose the sign language first (D14): e.g. **ISL** (Indian), **ASL** (American) or **BSL** (British). They're different languages with different signs and grammar
+- [ ] Involve Deaf signers from the start (vocabulary, testing, what's actually useful); don't build it only from datasets
+- [ ] Stage 1: **fingerspelling** (letters, mostly static hand shapes): hand tracker + a small classifier; live letter-by-letter text
+- [ ] Stage 2: **isolated signs** (a few hundred common words), learned from public datasets (e.g. INCLUDE for ISL, WLASL for ASL) plus our own recordings, using the teach-session recording tools
+- [ ] Stage 3: **continuous signing → English sentences**: sign-sequence model + grammar step (sign languages have their own grammar; facial expressions carry meaning too, so the face tracker joins)
+- [ ] Hands in a parallel worker (M1 lesson: hands + pose in one worker is too slow)
+- [ ] Honest UI: show confidence and alternatives, never present a guess as certain
+- **Exit (stages 1–2):** a signer can fingerspell names and use common words, and they appear as English text with high accuracy.
+
+Note: full real-time continuous sign → English is still an open research problem, so stages 1–2 are the realistic first goal; stage 3 is ambitious.
+
 ### M13: Later bucket (ideas, not commitments)
 
 - [ ] More playable characters beyond the first three
@@ -628,6 +661,7 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 | D7  | Project home          | **Own repo** at `~/Documents/motion-fighter`                                                                                                                                                         |
 | D11 | How to tune tracking  | **In the game, with the avatar copying you**, instead of a separate calibration/test pass first (your request, 2026-12-21)                                                                           |
 | D12 | Avatar following      | **Front copy + side fighter**: a front-view copy shows exact tracking; the side fighter uses authored moves plus only reliable signals (crouch, hop, lean, hand height). No front→side 3D conversion |
+| D15 | App structure         | **One app** hosting several motion experiences (game first, Sign Translator next) on a shared tracking core (2026-12-22)                                                                             |
 | D13 | Fixing accuracy       | **Teach-your-moves recordings** as ground truth: tune detectors on your real movements, keep recordings as regression tests (local only)                                                             |
 
 ### Still open 🔶
@@ -639,4 +673,5 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 | D6  | Art direction                              | To explore with Higgsfield mood boards in M6 | Original, high-contrast style, distinct from Shadow Fight's silhouettes |
 | D8  | Facing camera vs angled stance             | Decided by data in M1                        | —                                                                       |
 | D9  | Which character is built first for the MVP | Fire / Shadow / Lightning                    | **Fire Warrior** (projectile specials are easiest to read and test)     |
+| D14 | Sign language for the Sign Translator (S1) | ISL / ASL / BSL / other                      | Decide before S1 starts                                                 |
 | D10 | Walk gesture details                       | Lateral step vs step toward camera           | Test both in M1, keep the more reliable                                 |
