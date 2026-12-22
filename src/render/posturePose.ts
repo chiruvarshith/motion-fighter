@@ -32,6 +32,26 @@ function armFor(h: number): [number, number] {
 }
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+const smooth = (lo: number, hi: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Straightens the arm toward the fist's height as reach grows (0.6 → bent, 0.92 → straight).
+ * Below chest height reach is ignored: a hanging arm also has a long reach.
+ */
+function reachArm(bent: [number, number], h: number, reach: number): [number, number] {
+  const k = smooth(0.6, 0.92, reach) * smooth(0.6, 0.9, h);
+  const aim = Math.min(1.1, Math.max(-0.9, (h - 1.15) * 1.1));
+  return [lerp(bent[0], aim, k), lerp(bent[1], aim, k)];
+}
+
+/** Knee comes up and the shin swings forward as the foot lifts (0 → floor, ~1.1 → hip height). */
+function liftLeg(thigh: number, shin: number, lift: number): [number, number] {
+  const k = smooth(0.05, 1.1, lift);
+  return [lerp(thigh, 0.1, k), lerp(shin, -0.25, k)];
+}
 
 export interface PostureLook {
   readonly pose: SidePose;
@@ -44,9 +64,10 @@ export function posturePose(p: Posture, torsoLength: number): PostureLook {
   // Far arm keeps its slightly different guard angles.
   const farDu = GUARD_POSE.upperArmR - GUARD_POSE.upperArmL;
   const farDf = GUARD_POSE.forearmR - GUARD_POSE.forearmL;
-  if (p.armsSeen.left) [pose.upperArmL, pose.forearmL] = armFor(p.handL);
+  if (p.armsSeen.left)
+    [pose.upperArmL, pose.forearmL] = reachArm(armFor(p.handL), p.handL, p.reachL);
   if (p.armsSeen.right) {
-    const [u, f] = armFor(p.handR);
+    const [u, f] = reachArm(armFor(p.handR), p.handR, p.reachR);
     pose.upperArmR = u + farDu;
     pose.forearmR = f + farDf;
   }
@@ -58,6 +79,9 @@ export function posturePose(p: Posture, torsoLength: number): PostureLook {
   pose.shinR = lerp(GUARD_POSE.shinR, -2.45, c);
   pose.torso = GUARD_POSE.torso - 0.2 * c - 0.35 * p.lean;
   pose.head = GUARD_POSE.head - 0.12 * p.lean;
+
+  [pose.thighL, pose.shinL] = liftLeg(pose.thighL, pose.shinL, p.liftL);
+  [pose.thighR, pose.shinR] = liftLeg(pose.thighR, pose.shinR, p.liftR);
 
   // Hop: tuck the legs a little, lift the hips.
   const tuck = Math.min(1, p.hop * 2);

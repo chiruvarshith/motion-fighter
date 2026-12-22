@@ -162,6 +162,14 @@ export class MotionInput {
     this.posture = this.postureReader.read(pose, dt);
     const f = this.features.update(s.captureTimeMs, pose);
     if (!f) return;
+    const p = this.posture;
+    this.posture = {
+      ...p,
+      reachL: f.arms.left.visible ? f.arms.left.reach3d : p.reachL,
+      reachR: f.arms.right.visible ? f.arms.right.reach3d : p.reachR,
+      liftL: p.legsSeen && f.legs.left.visible ? Math.max(0, f.legs.left.lift) : 0,
+      liftR: p.legsSeen && f.legs.right.visible ? Math.max(0, f.legs.right.lift) : 0,
+    };
     for (const d of this.recognizer.update(f)) this.handleDetection(d, now);
   }
 

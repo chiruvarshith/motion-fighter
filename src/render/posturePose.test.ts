@@ -28,6 +28,25 @@ describe('posturePose', () => {
     expect(lean.torso).toBeLessThan(GUARD_POSE.torso);
   });
 
+  it('extends the arm as reach grows, at the fist height', () => {
+    const fistX = (reach: number): number => {
+      const p = { ...NEUTRAL_POSTURE, armsSeen: seen, handR: 1.15, reachR: reach };
+      return solveRig(posturePose(p, 0.55).pose, { x: 0, y: 1 }, 1).fistR.x;
+    };
+    expect(fistX(1)).toBeGreaterThan(fistX(0.5) + 0.2);
+    // A hanging arm (hand at the hip) is long too, but must not read as a punch.
+    const low = { ...NEUTRAL_POSTURE, armsSeen: seen, handL: 0, reachL: 1 };
+    expect(posturePose(low, 0.55).pose.upperArmL).toBeLessThan(-1.3);
+  });
+
+  it('raises the knee as the foot lifts', () => {
+    const foot = (lift: number): number => {
+      const pose = posturePose({ ...NEUTRAL_POSTURE, liftR: lift }, 0.55).pose;
+      return solveRig(pose, { x: 0, y: 1 }, 1).footR.y;
+    };
+    expect(foot(0.8)).toBeGreaterThan(foot(0) + 0.3);
+  });
+
   it('lifts the hips on a hop', () => {
     expect(posturePose({ ...NEUTRAL_POSTURE, hop: 0.4 }, 0.55).lift).toBeCloseTo(0.22);
   });
