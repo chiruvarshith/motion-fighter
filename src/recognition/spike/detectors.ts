@@ -30,20 +30,30 @@ export interface Detection {
 
 export const SPIKE_THRESHOLDS = {
   punch3d: {
+    // Trigger A (reach): the fist travels from guard to far out, fast.
     /** Fist must have been this close (fraction of arm length) shortly before: guard. */
-    retractedReach: 0.65,
+    retractedReach: 0.7,
     /** Fires once the fist is this far out... */
-    extendedReach: 0.88,
-    /** ...with the elbow at least this straight (degrees). */
-    minElbowDeg: 140,
+    extendedReach: 0.82,
+    /** ...with the elbow at least this straight (degrees; both triggers). */
+    minElbowDeg: 135,
     /** Peak speed of the fist moving away from the shoulder, m/s. */
-    minSpeed: 1.5,
-    /** Frames that must be moving outward fast (≥ half minSpeed): rejects one-frame jitter. */
+    minSpeed: 1.0,
+    /** Frames that must be moving outward fast (half the threshold or more): rejects one-frame jitter. */
     minFastFrames: 2,
-    /** Guard-to-extended must happen within this window. */
-    windowMs: 350,
-    /** Fist must come back closer than this before the same arm can punch again. */
+    // Trigger B (elbow snap): robust when depth is squashed (punch straight at the camera,
+    // where MediaPipe reports the arm much shorter and slower than it is).
+    /** The elbow must have been bent at least this much (degrees) shortly before... */
+    bentElbowDeg: 110,
+    /** ...and straighten this fast at its peak (degrees per second)... */
+    minElbowSpeed: 300,
+    /** ...while the fist moves away from the shoulder by at least this (fraction of arm). */
+    minReachGain: 0.08,
+    /** Guard-to-extended must happen within this window (both triggers). */
+    windowMs: 400,
+    /** Before the same arm can punch again: fist back closer than this, or elbow bent below rearmElbowDeg. */
     rearmReach: 0.72,
+    rearmElbowDeg: 120,
     /** After one arm punches, ignore the other arm for this long (body twist moves it too). */
     otherArmSuppressMs: 200,
   },
@@ -159,17 +169,42 @@ interface ReachSample {
   t: number;
   reach: number;
   radial: number;
+  elbow: number;
+  /** Elbow straightening speed since the previous sample, degrees per second. */
+  elbowSpeed: number;
+}
+
+/** A punch-like movement that didn't count, and the main reason (shown to the player). */
+export interface PunchMiss {
+  readonly side: Side;
+  readonly t: number;
+  readonly reason: string;
+}
+
+interface Attempt {
+  start: number;
+  peakElbow: number;
+  peakElbowSpeed: number;
+  peakSpeed: number;
+  gain: number;
+  low: boolean;
 }
 
 /**
- * Punch v2: the fist travels from guard (close to the shoulder) to nearly full reach,
- * fast, in the direction away from the shoulder, ending at chest height or above.
- * Bringing a hand up to the face shortens the reach, so it can never fire.
+ * Punch v3. Fires when the arm extends quickly from a guard, ending at chest height or
+ * above with the elbow nearly straight, by either trigger:
+ *   A. reach: the fist travels from close to the shoulder to far out, fast; or
+ *   B. elbow snap: the elbow straightens fast while the fist moves away from the shoulder.
+ * B matters for punches straight at the camera, whose depth MediaPipe squashes.
+ * Bringing a hand up to the face bends the elbow and shortens the reach, so neither fires.
  */
 class PunchDetector {
   private readonly samples: ReachSample[] = [];
   private armed = true;
   private lastFire = -Infinity;
+  /** A started extension that hasn't fired yet: tracked to explain misses. */
+  private attempt: Attempt | null = null;
+  miss: PunchMiss | null = null;
 
   constructor(
     private readonly side: Side,
@@ -180,27 +215,56 @@ class PunchDetector {
     const p = this.th().punch3d;
     const arm = f.arms[this.side];
     if (!arm.visible || !arm.wristAboveHip || Number.isNaN(arm.reach3d)) {
+      if (this.attempt && arm.wristAboveHip) this.endAttempt(f.t, 'arm unclear to the camera');
+      else this.attempt = null;
       this.samples.length = 0;
       return null;
     }
-    this.samples.push({ t: f.t, reach: arm.reach3d, radial: arm.radialSpeed3d });
+    const prev = this.samples[this.samples.length - 1];
+    const dt = prev ? (f.t - prev.t) / 1000 : 0;
+    const elbowSpeed = prev && dt > 0 ? (arm.elbowAngle3d - prev.elbow) / dt : 0;
+    this.samples.push({
+      t: f.t,
+      reach: arm.reach3d,
+      radial: arm.radialSpeed3d,
+      elbow: arm.elbowAngle3d,
+      elbowSpeed,
+    });
     while (this.samples.length > 0 && (this.samples[0]?.t ?? 0) < f.t - p.windowMs) {
       this.samples.shift();
     }
 
     if (!this.armed) {
-      if (arm.reach3d < p.rearmReach) this.armed = true;
+      if (arm.reach3d < p.rearmReach || arm.elbowAngle3d < p.rearmElbowDeg) this.armed = true;
       return null;
     }
+    this.trackAttempt(f, arm.wristAtChestOrAbove);
+
     if (
-      arm.reach3d < p.extendedReach ||
       arm.elbowAngle3d < p.minElbowDeg ||
       !arm.wristAtChestOrAbove ||
       f.t - this.lastFire < this.th().cooldownMs
     ) {
       return null;
     }
+    const fired = this.triggerReach(arm.reach3d) ?? this.triggerElbow(arm.reach3d);
+    if (!fired) return null;
+    this.armed = false;
+    this.lastFire = f.t;
+    this.attempt = null;
+    return {
+      type: 'punch-3d',
+      side: this.side,
+      t: f.t,
+      onsetT: fired.onset,
+      strength: fired.strength,
+    };
+  }
 
+  /** Trigger A: guard → far out, moving away from the shoulder fast. */
+  private triggerReach(reach: number): { onset: number; strength: number } | null {
+    const p = this.th().punch3d;
+    if (reach < p.extendedReach) return null;
     let lowIdx = -1;
     for (let i = this.samples.length - 1; i >= 0; i--) {
       if ((this.samples[i]?.reach ?? Infinity) <= p.retractedReach) {
@@ -213,11 +277,80 @@ class PunchDetector {
     const peak = Math.max(0, ...moving.map((s) => s.radial));
     const fastFrames = moving.filter((s) => s.radial >= p.minSpeed / 2).length;
     if (peak < p.minSpeed || fastFrames < p.minFastFrames) return null;
-
     const onset = moving.find((s) => s.radial >= p.minSpeed / 2) ?? moving[0];
-    this.armed = false;
-    this.lastFire = f.t;
-    return { type: 'punch-3d', side: this.side, t: f.t, onsetT: onset?.t ?? f.t, strength: peak };
+    return { onset: onset?.t ?? 0, strength: peak / p.minSpeed };
+  }
+
+  /** Trigger B: bent elbow → straight, fast, with the fist moving outward. */
+  private triggerElbow(reach: number): { onset: number; strength: number } | null {
+    const p = this.th().punch3d;
+    let bentIdx = -1;
+    for (let i = this.samples.length - 1; i >= 0; i--) {
+      if ((this.samples[i]?.elbow ?? Infinity) <= p.bentElbowDeg) {
+        bentIdx = i;
+        break;
+      }
+    }
+    const bent = this.samples[bentIdx];
+    if (!bent || reach - bent.reach < p.minReachGain) return null;
+    const moving = this.samples.slice(bentIdx + 1);
+    const peak = Math.max(0, ...moving.map((s) => s.elbowSpeed));
+    const fastFrames = moving.filter((s) => s.elbowSpeed >= p.minElbowSpeed / 2).length;
+    if (peak < p.minElbowSpeed || fastFrames < p.minFastFrames) return null;
+    const onset = moving.find((s) => s.elbowSpeed >= p.minElbowSpeed / 2) ?? moving[0];
+    return { onset: onset?.t ?? bent.t, strength: peak / p.minElbowSpeed };
+  }
+
+  /** Follows an arm extension that hasn't fired, so a miss can say why. */
+  private trackAttempt(f: FeatureFrame, high: boolean): void {
+    const p = this.th().punch3d;
+    const cur = this.samples[this.samples.length - 1];
+    const first = this.samples[0];
+    if (!cur || !first) return;
+    if (!this.attempt) {
+      // Starts when the arm is clearly extending (elbow opening or fist moving out).
+      if (cur.elbowSpeed > p.minElbowSpeed / 3 || cur.radial > p.minSpeed / 3) {
+        this.attempt = {
+          start: f.t,
+          peakElbow: cur.elbow,
+          peakElbowSpeed: cur.elbowSpeed,
+          peakSpeed: cur.radial,
+          gain: 0,
+          low: !high,
+        };
+      }
+      return;
+    }
+    const a = this.attempt;
+    a.peakElbow = Math.max(a.peakElbow, cur.elbow);
+    a.peakElbowSpeed = Math.max(a.peakElbowSpeed, cur.elbowSpeed);
+    a.peakSpeed = Math.max(a.peakSpeed, cur.radial);
+    a.gain = Math.max(a.gain, cur.reach - first.reach);
+    a.low = a.low && !high;
+    const retracting = cur.elbow < a.peakElbow - 15 || cur.radial < -p.minSpeed / 3;
+    if (retracting || f.t - a.start > p.windowMs + 150) {
+      // Small movements (adjusting the guard) aren't worth reporting.
+      if (a.peakElbow >= p.bentElbowDeg + 10 || a.gain >= p.minReachGain) this.endAttempt(f.t);
+      else this.attempt = null;
+    }
+  }
+
+  private endAttempt(t: number, forced?: string): void {
+    const a = this.attempt;
+    this.attempt = null;
+    if (!a) return;
+    const p = this.th().punch3d;
+    let reason = forced;
+    if (!reason) {
+      if (a.low) reason = 'too low: punch at chest height or above';
+      else if (a.peakElbow < p.minElbowDeg)
+        reason = `arm not straight enough (${Math.round(a.peakElbow)}°, needs ${p.minElbowDeg}°)`;
+      else if (a.peakElbowSpeed < p.minElbowSpeed && a.peakSpeed < p.minSpeed)
+        reason = 'too slow: snap it out faster';
+      else if (a.gain < p.minReachGain) reason = 'fist didn’t move forward enough';
+      else reason = 'start from your guard (elbow bent)';
+    }
+    this.miss = { side: this.side, t, reason };
   }
 }
 
@@ -347,6 +480,17 @@ export class SpikeRecognizer {
     this.punch2d = { left: make2d('left'), right: make2d('right') };
     this.kicks = { left: new KickDetector('left', th), right: new KickDetector('right', th) };
     this.block = new BlockDetector(th);
+  }
+
+  /** Punch-like movements that didn't count since the last call, with the reason. */
+  takeMisses(): PunchMiss[] {
+    const out: PunchMiss[] = [];
+    for (const side of SIDES) {
+      const m = this.punch3d[side].miss;
+      if (m) out.push(m);
+      this.punch3d[side].miss = null;
+    }
+    return out;
   }
 
   get blocking(): boolean {

@@ -56,6 +56,8 @@ export interface FeatureFrame {
 }
 
 const VIS = 0.5;
+/** Arms: a fist near the face or flying at the camera often gets lower confidence but is still usable. */
+const ARM_VIS = 0.3;
 
 function lm(points: readonly Point[], i: number): Point {
   const p = points[i];
@@ -118,7 +120,7 @@ export class FeatureExtractor {
       const ws = lm(world, a.shoulder);
       const we = lm(world, a.elbow);
       const ww = lm(world, a.wrist);
-      const visible = s.v > VIS && e.v > VIS && w.v > VIS;
+      const visible = s.v > ARM_VIS && e.v > ARM_VIS && w.v > ARM_VIS;
       const armLen = this.learnArmLength(side, dist(ws, we) + dist(we, ww), visible);
       const shoulderToWrist = dist(ws, ww);
       let wristSpeed3d = 0;
