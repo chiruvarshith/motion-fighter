@@ -229,7 +229,7 @@ export class TrainingScene extends Phaser.Scene {
       this.motion.log
         .filter((l) => now - l.at < 6000)
         .slice(0, 5)
-        .map((l) => `${l.label}  ·  ${l.latencyMs.toFixed(0)} ms`)
+        .map((l) => (l.miss ? `✗ ${l.label}` : `${l.label}  ·  ${l.latencyMs.toFixed(0)} ms`))
         .reverse()
         .join('\n'),
     );

@@ -26,6 +26,8 @@ export interface LoggedDetection {
   /** Approximate move-start → game-knows time, ms. */
   readonly latencyMs: number;
   readonly at: number;
+  /** A punch-like movement that didn't count; `label` then says why. */
+  readonly miss?: boolean;
 }
 
 const LABELS: Partial<Record<Detection['type'], string>> = {
@@ -171,6 +173,15 @@ export class MotionInput {
       liftR: p.legsSeen && f.legs.right.visible ? Math.max(0, f.legs.right.lift) : 0,
     };
     for (const d of this.recognizer.update(f)) this.handleDetection(d, now);
+    for (const m of this.recognizer.takeMisses()) {
+      this.log.unshift({
+        label: `${m.side} punch not counted: ${m.reason}`,
+        latencyMs: 0,
+        at: now,
+        miss: true,
+      });
+      this.log.length = Math.min(this.log.length, 6);
+    }
   }
 
   private handleDetection(d: Detection, now: number): void {
