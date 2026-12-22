@@ -20,6 +20,18 @@ export interface Posture {
   readonly handR: number;
   /** Whether hands/legs were seen well enough to use (else the fighter uses its default). */
   readonly armsSeen: { readonly left: boolean; readonly right: boolean };
+  /**
+   * How far each fist is out from the shoulder, as a fraction of arm length (guard ≈ 0.5,
+   * full punch ≈ 1). The same number the punch detector uses, so the fighter's arm shows
+   * what the detector sees. Filled in from the 3D features by MotionInput.
+   */
+  readonly reachL: number;
+  readonly reachR: number;
+  /** How high each foot is lifted, in torso lengths (0 = on the floor). From the 3D features. */
+  readonly liftL: number;
+  readonly liftR: number;
+  /** Hips in view. Without them, only the arms are read (no crouch, lean or hop). */
+  readonly hipsSeen: boolean;
   readonly legsSeen: boolean;
 }
 
@@ -29,11 +41,20 @@ export const NEUTRAL_POSTURE: Posture = {
   lean: 0,
   handL: 1.35,
   handR: 1.35,
+  reachL: 0.5,
+  reachR: 0.5,
+  liftL: 0,
+  liftR: 0,
   armsSeen: { left: false, right: false },
+  hipsSeen: false,
   legsSeen: false,
 };
 
 const VIS = 0.5;
+/** Wrists near the face often get lower confidence, but are still usable for hand height. */
+const ARM_VIS = 0.3;
+/** Typical torso height (shoulders → hips) in shoulder widths, when the hips are out of view. */
+const TORSO_PER_SHOULDER_WIDTH = 1.45;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 export class PostureReader {
@@ -59,19 +80,23 @@ export class PostureReader {
     const rs = at(POSE.rightShoulder);
     const lh = at(POSE.leftHip);
     const rh = at(POSE.rightHip);
-    if (!ls || !rs || !lh || !rh || Math.min(ls.v, rs.v, lh.v, rh.v) < VIS) return NEUTRAL_POSTURE;
+    if (!ls || !rs || Math.min(ls.v, rs.v) < VIS) return NEUTRAL_POSTURE;
 
     const sy = (ls.y + rs.y) / 2;
-    const hy = (lh.y + rh.y) / 2;
     const sx = (ls.x + rs.x) / 2;
-    const hx = (lh.x + rh.x) / 2;
+    // Close to the camera or sitting, the hips are out of view: estimate where they'd be
+    // from the shoulder width, so the arms still follow you.
+    const hipsSeen = !!lh && !!rh && Math.min(lh.v, rh.v) >= VIS;
+    const shoulderWidth = Math.hypot((ls.x - rs.x) * this.aspect, ls.y - rs.y);
+    const hy = hipsSeen ? (lh.y + rh.y) / 2 : sy + shoulderWidth * TORSO_PER_SHOULDER_WIDTH;
+    const hx = hipsSeen ? (lh.x + rh.x) / 2 : sx;
     const torso = Math.hypot((sx - hx) * this.aspect, sy - hy);
     if (torso < 1e-3) return NEUTRAL_POSTURE;
 
     // Hands: height between hip (0) and shoulder (1), per side.
     const hand = (wristIdx: number, shoulderY: number): number | null => {
       const w = at(wristIdx);
-      if (!w || w.v < VIS) return null;
+      if (!w || w.v < ARM_VIS) return null;
       return clamp((hy - w.y) / (hy - shoulderY || torso), -0.5, 2.5);
     };
     const handL = hand(POSE.leftWrist, ls.y);
@@ -79,14 +104,14 @@ export class PostureReader {
 
     // Lean: image x of shoulders vs hips; the screen shows a mirror image, so flip x.
     const leanScreen = -((sx - hx) * this.aspect) / torso;
-    const lean = clamp(this.facing === 'right' ? leanScreen : -leanScreen, -1, 1);
+    const lean = hipsSeen ? clamp(this.facing === 'right' ? leanScreen : -leanScreen, -1, 1) : 0;
 
     // Legs: crouch from how much the hip-to-ankle height shrinks; hop from ankles leaving the floor.
     const la = at(POSE.leftAnkle);
     const ra = at(POSE.rightAnkle);
     let crouch = 0;
     let hop = 0;
-    const legsSeen = !!la && !!ra && Math.min(la.v, ra.v) >= VIS;
+    const legsSeen = hipsSeen && !!la && !!ra && Math.min(la.v, ra.v) >= VIS;
     if (legsSeen) {
       const ankleY = Math.max(la.y, ra.y); // lower foot
       const decay = Math.exp(-dtMs / 20000); // forget an old standing height over ~20 s
@@ -112,7 +137,12 @@ export class PostureReader {
       lean,
       handL: handL ?? NEUTRAL_POSTURE.handL,
       handR: handR ?? NEUTRAL_POSTURE.handR,
+      reachL: NEUTRAL_POSTURE.reachL,
+      reachR: NEUTRAL_POSTURE.reachR,
+      liftL: 0,
+      liftR: 0,
       armsSeen: { left: handL !== null, right: handR !== null },
+      hipsSeen,
       legsSeen,
     };
   }

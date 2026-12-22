@@ -63,4 +63,17 @@ describe('PostureReader', () => {
     );
     expect(out.armsSeen).toEqual({ left: true, right: false });
   });
+
+  it('still reads the hands when the hips are out of view (close to the camera / sitting)', () => {
+    const r = new PostureReader(1);
+    const close = edit(syntheticPose({ guard: true }), (i) =>
+      i >= 23 ? { v: 0.1 } : i === POSE.leftWrist || i === POSE.rightWrist ? { v: 0.4 } : {},
+    );
+    const out = r.read(close, 33);
+    expect(out.hipsSeen).toBe(false);
+    expect(out.armsSeen).toEqual({ left: true, right: true });
+    expect(out.handL).toBeGreaterThan(1.1);
+    expect(out.crouch).toBe(0);
+    expect(out.lean).toBe(0);
+  });
 });
