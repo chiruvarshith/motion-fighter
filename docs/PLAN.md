@@ -450,6 +450,12 @@ Open the game → **Start training** (works with camera or keyboard).
 - [x] Front copy draws unsure points faded instead of hiding them, anchors on the shoulders when the feet aren't visible, and says **"Step back"** when your legs are out of view
 - [x] Side fighter's arm **reaches** as far as the punch detector measures your reach, and its **knee lifts** with yours (so the avatar shows what the detector sees)
 
+**Playtest round 4 (2026-12-22):** real punches didn't make the fighter punch. Cause, reproduced in a test: MediaPipe squashes depth, so a punch straight at the camera is reported at ~half its real length and speed (reach 0.74 of arm length vs the 0.88 needed, 0.66 m/s vs 1.5); and fists near the face got low confidence, which reset the detector.
+
+- [x] **Punch v3**: fires on either trigger: (A) reach, with lower bars (0.82 of arm length, 1.0 m/s) or (B) **elbow snap** (elbow from bent ≤ 110° to straight ≥ 135° at ≥ 300°/s while the fist moves forward), which survives squashed depth. Earlier false-alarm tests (hand to face, face jitter, arm drop, other arm moving) still pass
+- [x] Arms usable at tracker confidence ≥ 0.3 (was 0.5)
+- [x] **Missed punches are explained** in the move feed, e.g. "✗ right punch not counted: arm not straight enough (120°, needs 135°)" or "too slow"
+
 ### M2: Motion input pipeline
 
 - [ ] One-Euro filter on landmarks; confidence handling; "tracking lost" event
