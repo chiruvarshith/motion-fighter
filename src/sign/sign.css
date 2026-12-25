@@ -1,0 +1,53 @@
+.sign-chips {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.sign-chip {
+  border: 1px solid var(--c);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: var(--c);
+}
+.sign-chip.down {
+  opacity: 0.45;
+}
+.sign-chip.lost {
+  background: var(--err);
+  border-color: var(--err);
+  color: #0b0b10;
+  font-weight: 700;
+}
+.sign-help {
+  color: var(--muted);
+  margin: 0;
+}
+.sign-pass {
+  color: var(--ok);
+  font-weight: 700;
+}
+.sign-fail {
+  color: var(--err);
+  font-weight: 700;
+}
+.sign-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+}
+.sign-table th,
+.sign-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.sign-table tr.bad td:first-child {
+  color: var(--err);
+}
+.sign-table tr.ok td:first-child {
+  color: var(--ok);
+}
+.stage .mirror ~ .test-banner {
+  z-index: 1;
+}

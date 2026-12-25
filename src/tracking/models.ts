@@ -11,12 +11,15 @@ export const POSE_MODEL_URLS: Record<PoseModel, string> = {
 
 export const HAND_MODEL_URL = `${MODEL_ROOT}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`;
 
+export const FACE_MODEL_URL = `${MODEL_ROOT}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`;
+
 /** Download sizes, shown in the UI so first loads aren't a surprise. */
-export const MODEL_SIZES_MB: Record<PoseModel | 'hands', number> = {
+export const MODEL_SIZES_MB: Record<PoseModel | 'hands' | 'face', number> = {
   lite: 5.8,
   full: 9.4,
   heavy: 30.7,
   hands: 7.8,
+  face: 3.6,
 };
 
 /** Absolute URL of the self-hosted WASM folder (see scripts/copy-mediapipe-wasm.mjs). */

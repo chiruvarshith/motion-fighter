@@ -1,6 +1,6 @@
 # Sign Translator: Plan & Checklist
 
-> **Status:** phase 1 (data & licences): see [`DATASETS.md`](DATASETS.md) · ASL chosen · no code yet · Motion Fighter paused · Last updated 2026-12-25
+> **Status:** phase 2: the **Sign Lab** (`sign.html`) is built and waiting for your run on camera · phase 1 data survey in [`DATASETS.md`](DATASETS.md) · ASL chosen · Motion Fighter paused · Last updated 2026-12-25
 >
 > This is the detailed plan for **S1** in [`../PLAN.md`](../PLAN.md). Work top to bottom: each phase has a **gate**, and we don't start the next phase until the gate is passed.
 
@@ -93,16 +93,21 @@ Legend: 🔶 needs **your** decision · 🧑‍🤝‍🧑 needs a **signer** ·
 
 ### Phase 2: Tracking spike (like M1 for the game: GO / NO-GO)
 
-- [ ] Hands + face + upper body in the browser on the M1 laptop, **in parallel workers** (learned in M1: one worker is too slow).
-- [ ] Measure the frame rate and tracking latency. Target ≥ 30 fps.
-- [ ] Measure hand tracking quality on hard cases:
+- [x] Hands + face + upper body in the browser, each in **its own worker** (or all in one, to compare): the **Sign Lab** at `sign.html`, linked from the home screen.
+- [x] Live numbers: camera and tracking fps, delay from camera to results (median and 95 %), time per tracker, and whether each raised hand is tracked.
+- [x] Guided hard cases, about 80 s in all:
+  - hands held still (also measures shake);
   - fast fingerspelling;
   - one hand passing in front of the other;
-  - a hand touching the face or chest;
-  - motion blur in dim light.
+  - touching the face and chest;
+  - natural signing.
+- [x] Report: Download (numbers only, no video or body points) and Copy summary, with the gate checks.
+- [x] Hands are paired with the body tracker's wrists **by position**, not by MediaPipe's left/right label. That label assumes a mirrored selfie image, so the report also measures how often it's swapped.
+- [ ] **Your run on camera** on the M1 (parallel layout first, then "All in one worker" to compare), and send the summary.
+- [ ] Motion blur in dim light: run the tests again in a dimmer room.
 - [ ] Decide the **camera framing**: seated, upper body, hands always in view.
 - [ ] Reuse the lab's recording + replay tools, so every later model can be tested offline on the same recordings.
-- 🚦 **Gate 2:** ≥ 30 fps, and hands stay tracked through ≥ 95 % of frames while signing. If not, we try options (lite models, lower resolution, a native app) before going further.
+- 🚦 **Gate 2:** ≥ 28 fps with a 30 fps camera (95 % of camera speed), delay ≤ 70 ms median, and hands stay tracked through ≥ 95 % of frames while signing. If not, we try options (lite models, lower resolution, a native app) before going further.
 
 ### Phase 3: Training setup
 

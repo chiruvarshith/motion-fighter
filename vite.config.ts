@@ -26,6 +26,7 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         lab: fileURLToPath(new URL('./lab.html', import.meta.url)),
+        sign: fileURLToPath(new URL('./sign.html', import.meta.url)),
       },
     },
     target: 'es2022',

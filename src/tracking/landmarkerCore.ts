@@ -32,15 +32,27 @@ export interface CoreResult {
 }
 
 type Source = Parameters<PoseLandmarker['detectForVideo']>[0];
+export type Fileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
 
-const round = (n: number): number => Math.round(n * 1e5) / 1e5;
+/**
+ * Each task needs the WASM loader script to run once. In a module worker the loader is
+ * pulled in with import(), which the browser caches per URL, so a second task would find
+ * no ModuleFactory. A per-task query string gives every task its own fresh module.
+ */
+export function filesetForTask(fileset: Fileset, task: string): Fileset {
+  const url = new URL(fileset.wasmLoaderPath);
+  url.searchParams.set('task', task);
+  return { ...fileset, wasmLoaderPath: url.href };
+}
 
-function toPoints(list: readonly (NormalizedLandmark | Landmark)[]): Point[] {
+export const round = (n: number): number => Math.round(n * 1e5) / 1e5;
+
+export function toPoints(list: readonly (NormalizedLandmark | Landmark)[]): Point[] {
   return list.map((p) => ({ x: round(p.x), y: round(p.y), z: round(p.z), v: round(p.visibility) }));
 }
 
 /** In a worker there is no DOM canvas; give each GPU task its own OffscreenCanvas. */
-function gpuCanvas(): { canvas: OffscreenCanvas } | Record<string, never> {
+export function gpuCanvas(): { canvas: OffscreenCanvas } | Record<string, never> {
   const inWorker = typeof window === 'undefined';
   return inWorker && typeof OffscreenCanvas !== 'undefined'
     ? { canvas: new OffscreenCanvas(1, 1) }
@@ -52,7 +64,7 @@ export class LandmarkerCore {
   private hands: HandLandmarker | null = null;
   private handsMode: HandsMode = 'off';
   private delegate: Delegate = 'GPU';
-  private fileset: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>> | null = null;
+  private fileset: Fileset | null = null;
   private lastTs = -1;
 
   async init(config: TrackerConfig): Promise<TrackerInitInfo> {
@@ -139,16 +151,9 @@ export class LandmarkerCore {
     return wristY < shoulderY;
   }
 
-  /**
-   * Each task needs the WASM loader script to run once. In a module worker the loader is
-   * pulled in with import(), which the browser caches per URL, so a second task would find
-   * no ModuleFactory. A per-task query string gives every task its own fresh module.
-   */
-  private filesetFor(task: string): NonNullable<LandmarkerCore['fileset']> {
+  private filesetFor(task: string): Fileset {
     if (!this.fileset) throw new Error('fileset not loaded');
-    const url = new URL(this.fileset.wasmLoaderPath);
-    url.searchParams.set('task', task);
-    return { ...this.fileset, wasmLoaderPath: url.href };
+    return filesetForTask(this.fileset, task);
   }
 
   private createPose(config: TrackerConfig, delegate: Delegate): Promise<PoseLandmarker> {
