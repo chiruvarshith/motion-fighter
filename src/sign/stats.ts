@@ -128,6 +128,14 @@ export interface SegmentSummary {
     /** How often MediaPipe's hand label equals the person's side, as given and swapped. */
     readonly labelAsGiven: number;
     readonly labelSwapped: number;
+    /**
+     * Why raised hands were missed. detector: the hand tracker found no spare hand at all.
+     * pairing: it found a hand, but too far from the body tracker's wrist to pair.
+     */
+    readonly missDetector: number;
+    readonly missPairing: number;
+    /** Frames with both hands raised, by how many hands the hand tracker reported (0, 1, 2+). */
+    readonly bothRaisedSeen: readonly [number, number, number];
   };
   /** Median hand movement per frame (palm lengths) when asked to hold still; null otherwise. */
   readonly jitter: number | null;
@@ -149,6 +157,9 @@ export class SegmentStats {
   private found = 0;
   private labelled = 0;
   private labelAsGiven = 0;
+  private missDetector = 0;
+  private missPairing = 0;
+  private readonly bothRaisedSeen: [number, number, number] = [0, 0, 0];
   private readonly missStart: Record<Side, number | null> = { left: null, right: null };
   private longestGap = 0;
   private readonly prevHand: Record<Side, { t: number; hand: HandData } | null> = {
@@ -162,6 +173,10 @@ export class SegmentStats {
     private readonly measureJitter = false,
   ) {}
 
+  get count(): number {
+    return this.frames;
+  }
+
   add(s: SampleLike): Record<Side, HandMatch> {
     const t = s.resultTimeMs;
     if (this.frames === 0) this.firstT = t;
@@ -173,6 +188,11 @@ export class SegmentStats {
     }
 
     const matches = matchHands(s.pose, s.hands, this.aspect);
+    const spare = s.hands.some((hd) => hd !== matches.left.hand && hd !== matches.right.hand);
+    if (matches.left.expected && matches.right.expected) {
+      const k = Math.min(2, s.hands.length) as 0 | 1 | 2;
+      this.bothRaisedSeen[k] += 1;
+    }
     for (const side of SIDES) {
       const m = matches[side];
       if (m.hand) {
@@ -182,6 +202,8 @@ export class SegmentStats {
       if (m.expected) {
         this.expected += 1;
         if (m.hand) this.found += 1;
+        else if (spare) this.missPairing += 1;
+        else this.missDetector += 1;
       }
       const missing = m.expected && !m.hand;
       const start = this.missStart[side];
@@ -225,6 +247,9 @@ export class SegmentStats {
         labelAsGiven: this.labelled > 0 ? this.labelAsGiven / this.labelled : Number.NaN,
         labelSwapped:
           this.labelled > 0 ? (this.labelled - this.labelAsGiven) / this.labelled : Number.NaN,
+        missDetector: this.missDetector,
+        missPairing: this.missPairing,
+        bothRaisedSeen: [...this.bothRaisedSeen],
       },
       jitter: this.measureJitter && this.jitter.length > 0 ? percentile(this.jitter, 50) : null,
     };

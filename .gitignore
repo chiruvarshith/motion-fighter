@@ -20,4 +20,5 @@ docs/spike/*.json
 
 # Teach-your-moves recordings hold body points: keep them local (public repo)
 mf-teach-*.json
+sign-spike-*.json
 recordings/

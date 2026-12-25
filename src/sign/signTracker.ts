@@ -5,11 +5,24 @@ import type { FromTaskWorker, ToTaskWorker } from './task.worker';
 /** parallel: one worker per task. shared: every task in one worker, one after another. */
 export type WorkerLayout = 'parallel' | 'shared';
 
-export interface SignTrackerConfig {
+/** Everything that changes how the trackers run (all of it is a Sign Lab setting). */
+export interface TrackerSettings {
   readonly layout: WorkerLayout;
   readonly poseModel: PoseModel;
-  readonly delegate: Delegate;
   readonly face: boolean;
+  readonly delegates: Readonly<Record<SignTask, Delegate>>;
+  /** Face tracker on every Nth frame (1 = all). */
+  readonly faceEvery: number;
+  /** Hand tracker confidence thresholds (MediaPipe default 0.5). */
+  readonly handConfidence: number;
+  /**
+   * Frames allowed in flight. 1: wait for every tracker before sending the next frame.
+   * 2: send the next frame while the slowest tracker finishes, so fast trackers never idle.
+   */
+  readonly inFlight: number;
+}
+
+export interface SignTrackerConfig extends TrackerSettings {
   readonly wasmBaseUrl: string;
 }
 
@@ -31,17 +44,17 @@ export interface SignTrackerInfo {
   readonly initMs: number;
 }
 
-export function tasksFor(config: Pick<SignTrackerConfig, 'face'>): SignTask[] {
+export function tasksFor(config: Pick<TrackerSettings, 'face'>): SignTask[] {
   return config.face ? ['pose', 'hands', 'face'] : ['pose', 'hands'];
 }
 
 /** Which tasks run in which worker. */
-export function workerGroups(config: Pick<SignTrackerConfig, 'face' | 'layout'>): SignTask[][] {
+export function workerGroups(config: Pick<TrackerSettings, 'face' | 'layout'>): SignTask[][] {
   const tasks = tasksFor(config);
   return config.layout === 'parallel' ? tasks.map((t) => [t]) : [tasks];
 }
 
-interface Pending {
+export interface Pending {
   captureTimeMs: number;
   prepMs: number;
   results: TaskResult[];
@@ -49,16 +62,18 @@ interface Pending {
 }
 
 /**
- * Sends every camera frame to all workers at once and reports when all have answered.
- * One frame in flight at a time: frames arriving while busy are dropped, so latency never
- * builds up behind a slow model.
+ * Sends each camera frame to all workers and reports it once every worker has answered.
+ * At most `inFlight` frames are in progress; frames arriving beyond that are dropped, so
+ * delay never builds up behind a slow tracker. Workers answer in order, so frames finish
+ * in order too.
  */
 export class SignTracker {
   onResult: ((sample: SignSample) => void) | null = null;
   onError: ((message: string) => void) | null = null;
   private readonly workers: Worker[];
-  private pending: { frameId: number; data: Pending } | null = null;
-  private busy = false;
+  private readonly pending = new Map<number, Pending>();
+  /** Frames submitted and not yet finished (including ones still being copied). */
+  private active = 0;
   private disposed = false;
 
   constructor(readonly config: SignTrackerConfig) {
@@ -79,13 +94,17 @@ export class SignTracker {
         this.initWorker(w, {
           tasks: groups[i] ?? [],
           poseModel: this.config.poseModel,
-          delegate: this.config.delegate,
+          delegates: this.config.delegates,
+          faceEvery: this.config.faceEvery,
+          handConfidence: this.config.handConfidence,
           wasmBaseUrl: this.config.wasmBaseUrl,
         }),
       ),
     );
-    for (const w of this.workers)
+    for (const w of this.workers) {
       w.onmessage = (e: MessageEvent<FromTaskWorker>) => this.handle(e.data);
+      w.onerror = (e) => this.onError?.(e.message || 'sign tracking worker crashed');
+    }
     return {
       delegates: Object.assign(
         {},
@@ -95,10 +114,10 @@ export class SignTracker {
     };
   }
 
-  /** Returns false if the frame was dropped because the previous one is still running. */
+  /** Returns false if the frame was dropped because enough frames are already in flight. */
   submit(video: HTMLVideoElement, frameId: number, captureTimeMs: number): boolean {
-    if (this.busy || this.disposed) return false;
-    this.busy = true;
+    if (this.active >= Math.max(1, this.config.inFlight) || this.disposed) return false;
+    this.active += 1;
     const t0 = performance.now();
     Promise.all(this.workers.map(() => createImageBitmap(video))).then(
       (bitmaps) => {
@@ -106,11 +125,12 @@ export class SignTracker {
           bitmaps.forEach((b) => b.close());
           return;
         }
-        const prepMs = performance.now() - t0;
-        this.pending = {
-          frameId,
-          data: { captureTimeMs, prepMs, results: [], waiting: this.workers.length },
-        };
+        this.pending.set(frameId, {
+          captureTimeMs,
+          prepMs: performance.now() - t0,
+          results: [],
+          waiting: this.workers.length,
+        });
         this.workers.forEach((w, i) => {
           const bitmap = bitmaps[i];
           if (!bitmap) return;
@@ -119,7 +139,7 @@ export class SignTracker {
         });
       },
       (err: unknown) => {
-        this.busy = false;
+        this.active -= 1;
         this.onError?.(err instanceof Error ? err.message : String(err));
       },
     );
@@ -146,23 +166,20 @@ export class SignTracker {
   }
 
   private handle(msg: FromTaskWorker): void {
-    const p = this.pending;
     if (msg.type === 'ready') return;
     if (msg.type === 'error') {
-      if (p && msg.frameId === p.frameId) {
-        this.pending = null;
-        this.busy = false;
-      }
+      if (msg.frameId !== undefined && this.pending.delete(msg.frameId)) this.active -= 1;
       this.onError?.(msg.message);
       return;
     }
-    if (!p || msg.frameId !== p.frameId) return;
-    p.data.results.push(msg.result);
-    p.data.waiting -= 1;
-    if (p.data.waiting > 0) return;
-    this.pending = null;
-    this.busy = false;
-    this.onResult?.(mergeResults(p.frameId, p.data, performance.now()));
+    const p = this.pending.get(msg.frameId);
+    if (!p) return;
+    p.results.push(msg.result);
+    p.waiting -= 1;
+    if (p.waiting > 0) return;
+    this.pending.delete(msg.frameId);
+    this.active -= 1;
+    this.onResult?.(mergeResults(msg.frameId, p, performance.now()));
   }
 }
 

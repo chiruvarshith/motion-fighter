@@ -103,7 +103,19 @@ Legend: 🔶 needs **your** decision · 🧑‍🤝‍🧑 needs a **signer** ·
   - natural signing.
 - [x] Report: Download (numbers only, no video or body points) and Copy summary, with the gate checks.
 - [x] Hands are paired with the body tracker's wrists **by position**, not by MediaPipe's left/right label. That label assumes a mirrored selfie image, so the report also measures how often it's swapped.
-- [ ] **Your run on camera** on the M1 (parallel layout first, then "All in one worker" to compare), and send the summary.
+- [x] **Run 1 on camera (2026-12-25, M1, FaceTime camera 640×480 @ 30 fps):** gate 2 not passed.
+  - **Speed 13.7 fps** (23.5 with hands still). Delay was fine (50 ms median), but every frame took longer than the camera's 33 ms between frames. Handling one frame at a time meant every other camera frame was skipped. The hand tracker slowed from 24 ms to 40 ms when hands moved (it searches for hands again after losing them).
+  - **Raised hands tracked 85 %** (hands still 51 %, fingerspelling 91 %, crossing 87 %, touching face 91 %, natural 88 %). The longest loss was 1.5 s.
+  - **Left/right label: right 99 % of the time.** The earlier guess that MediaPipe's label is reversed for a normal camera image was wrong. The game's left/right mix-up must come from something else.
+- [x] Fixes for run 2:
+  - frames overlap (2 at once), so fast trackers don't wait for the slowest;
+  - a choice of processor per tracker (GPU or CPU);
+  - an option to run the face tracker every other frame;
+  - higher hand sensitivity (confidence 0.3 instead of 0.5);
+  - hand misses split into "no hand found" and "found but not paired";
+  - an optional local save of body + hand points for replay.
+- [x] **Speed test** in the Lab: tries 6 setups for 8 s each and stars the fastest one that keeps delay and hand tracking.
+- [ ] **Run 2:** speed test, then the 5 tests with the starred setup (with points saved, for replay)
 - [ ] Motion blur in dim light: run the tests again in a dimmer room.
 - [ ] Decide the **camera framing**: seated, upper body, hands always in view.
 - [ ] Reuse the lab's recording + replay tools, so every later model can be tested offline on the same recordings.

@@ -32,7 +32,12 @@ export interface FaceData {
 export interface TaskInit {
   readonly tasks: readonly SignTask[];
   readonly poseModel: PoseModel;
-  readonly delegate: Delegate;
+  /** Processor per task (GPU falls back to CPU if it fails). */
+  readonly delegates: Readonly<Record<SignTask, Delegate>>;
+  /** Run the face tracker on every Nth frame only (1 = every frame); between runs it repeats. */
+  readonly faceEvery: number;
+  /** Hand detection, presence and tracking confidence (MediaPipe default 0.5; lower holds on longer). */
+  readonly handConfidence: number;
   readonly wasmBaseUrl: string;
 }
 
@@ -59,14 +64,18 @@ export class TaskCore {
   private hands: HandLandmarker | null = null;
   private face: FaceLandmarker | null = null;
   private lastTs = -1;
+  private frames = 0;
+  private faceEvery = 1;
+  private lastFace: FaceData | null = null;
 
   async init(init: TaskInit): Promise<TaskInitInfo> {
     const t0 = performance.now();
     const inWorker = typeof window === 'undefined';
     this.fileset = await FilesetResolver.forVisionTasks(init.wasmBaseUrl, inWorker);
+    this.faceEvery = Math.max(1, Math.round(init.faceEvery));
     const delegates: Partial<Record<SignTask, Delegate>> = {};
     for (const task of init.tasks) {
-      const { landmarker, delegate } = await this.withFallback(task, init);
+      const { landmarker, delegate } = await this.withFallback(task, init, init.delegates[task]);
       delegates[task] = delegate;
       if (task === 'pose') this.pose = landmarker as PoseLandmarker;
       if (task === 'hands') this.hands = landmarker as HandLandmarker;
@@ -79,6 +88,7 @@ export class TaskCore {
     // MediaPipe requires strictly increasing timestamps.
     const ts = timestampMs <= this.lastTs ? this.lastTs + 1 : timestampMs;
     this.lastTs = ts;
+    this.frames += 1;
     const ms: Partial<Record<SignTask, number>> = {};
     const out: { pose?: PoseData | null; hands?: HandData[]; face?: FaceData | null } = {};
 
@@ -103,7 +113,9 @@ export class TaskCore {
         };
       });
     }
-    if (this.face) {
+    if (this.face && this.frames % this.faceEvery !== 0) {
+      out.face = this.lastFace; // skipped frame: no time recorded
+    } else if (this.face) {
       const t = performance.now();
       const r = this.face.detectForVideo(source, ts);
       ms.face = performance.now() - t;
@@ -113,6 +125,7 @@ export class TaskCore {
         blend[c.categoryName] = Math.round(c.score * 1000) / 1000;
       }
       out.face = lm ? { image: toPoints(lm), blendshapes: blend } : null;
+      this.lastFace = out.face;
     }
     return { ...out, ms };
   }
@@ -127,11 +140,12 @@ export class TaskCore {
   private async withFallback(
     task: SignTask,
     init: TaskInit,
+    wanted: Delegate,
   ): Promise<{ landmarker: Landmarker; delegate: Delegate }> {
     try {
-      return { landmarker: await this.create(task, init, init.delegate), delegate: init.delegate };
+      return { landmarker: await this.create(task, init, wanted), delegate: wanted };
     } catch (err) {
-      if (init.delegate !== 'GPU') throw err;
+      if (wanted !== 'GPU') throw err;
       console.warn(`${task}: GPU delegate failed, falling back to CPU`, err);
       return { landmarker: await this.create(task, init, 'CPU'), delegate: 'CPU' };
     }
@@ -153,6 +167,9 @@ export class TaskCore {
           ...common,
           baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate },
           numHands: 2,
+          minHandDetectionConfidence: init.handConfidence,
+          minHandPresenceConfidence: init.handConfidence,
+          minTrackingConfidence: init.handConfidence,
         });
       case 'face':
         return FaceLandmarker.createFromOptions(fileset, {

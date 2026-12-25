@@ -23,7 +23,7 @@ for (const layout of ['parallel', 'shared'] as const) {
 
     await page.goto('/sign.html');
     await page.evaluate(
-      (l) => localStorage.setItem('mf.sign.settings.v1', JSON.stringify({ layout: l })),
+      (l) => localStorage.setItem('mf.sign.settings.v2', JSON.stringify({ layout: l })),
       layout,
     );
     await page.reload();
@@ -45,7 +45,10 @@ test('sign lab: the 5 tests run through to a results table (sped up)', async ({ 
   test.setTimeout(150_000);
   await page.goto('/sign.html');
   // Debug-only speed-up: every countdown and test lasts 5 % as long.
-  await page.evaluate(() => localStorage.setItem('mf.sign.timeScale', '0.05'));
+  await page.evaluate(() => {
+    localStorage.setItem('mf.sign.timeScale', '0.05');
+    localStorage.setItem('mf.sign.settings.v2', JSON.stringify({ record: true }));
+  });
   await page.reload();
   await page.getByRole('button', { name: 'Start camera' }).click();
   const run = page.getByRole('button', { name: /Run the 5 tests/ });
@@ -57,5 +60,35 @@ test('sign lab: the 5 tests run through to a results table (sped up)', async ({ 
   await expect(page.locator('.sign-table')).toContainText('Hands tracked: Natural signing');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download report' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^sign-spike-.*\.json$/);
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^sign-spike-.*\.json$/);
+  const { readFile } = await import('node:fs/promises');
+  const report = JSON.parse(await readFile(await file.path(), 'utf8')) as {
+    version: number;
+    frames?: unknown[];
+  };
+  expect(report.version).toBe(2);
+  expect(report.frames?.length).toBeGreaterThan(0);
+});
+
+test('sign lab: the speed test tries every setup and offers the best (sped up)', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.goto('/sign.html');
+  // 0.2: each setup measures for 1.6 s (CI has no GPU and runs slowly).
+  await page.evaluate(() => localStorage.setItem('mf.sign.timeScale', '0.2'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const speed = page.getByRole('button', { name: /Speed test/ });
+  await expect(speed).toBeEnabled({ timeout: 120_000 });
+  await speed.click();
+  await expect(page.locator('.test-banner')).toContainText('Speed test 1 of 6');
+  const table = page.locator('.panel', { hasText: 'Copy speed results' }).locator('.sign-table');
+  await expect(table.getByRole('button', { name: 'Use' })).toHaveCount(6, { timeout: 200_000 });
+  await expect(table).toContainText('★');
+  await expect(page.locator('.status')).toHaveText(/^Tracking: /, { timeout: 60_000 });
+  expect(errors).toEqual([]);
 });

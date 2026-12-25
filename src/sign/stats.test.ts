@@ -28,7 +28,7 @@ const ASPECT = 1; // keep the numbers simple
 
 describe('matchHands', () => {
   it('pairs each hand with the nearest wrist, by position not label', () => {
-    // Labels deliberately "wrong" (MediaPipe assumes a mirrored selfie image).
+    // Labels deliberately wrong: pairing must go by position only.
     const m = matchHands(pose(), [hand(0.38, 0.45, 'Left'), hand(0.62, 0.45, 'Right')], ASPECT);
     expect(m.left.hand?.handedness).toBe('Right');
     expect(m.right.hand?.handedness).toBe('Left');
@@ -101,6 +101,18 @@ describe('SegmentStats', () => {
     expect(r.hands.longestGapMs).toBeCloseTo(5 * (1000 / 30), 5);
     expect(r.hands.labelAsGiven).toBe(0);
     expect(r.hands.labelSwapped).toBe(1);
+    expect(r.hands.missDetector).toBe(5);
+    expect(r.hands.missPairing).toBe(0);
+    expect(r.hands.bothRaisedSeen).toEqual([0, 5, 25]);
+  });
+
+  it('a hand found too far from its wrist counts as a pairing miss', () => {
+    const s = new SegmentStats(ASPECT);
+    s.add(sample(0, [hand(0.62, 0.45, 'Left'), hand(0.38, 0.95, 'Right')]));
+    const r = s.summary().hands;
+    expect(r.found).toBe(1);
+    expect(r.missPairing).toBe(1);
+    expect(r.missDetector).toBe(0);
   });
 
   it('a gap still open at the end counts', () => {
