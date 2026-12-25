@@ -1,6 +1,6 @@
 # Sign Translator: Plan & Checklist
 
-> **Status:** planning · no code yet · Motion Fighter paused · Last updated 2026-12-25
+> **Status:** phase 1 (data & licences): see [`DATASETS.md`](DATASETS.md) · ASL chosen · no code yet · Motion Fighter paused · Last updated 2026-12-25
 >
 > This is the detailed plan for **S1** in [`../PLAN.md`](../PLAN.md). Work top to bottom: each phase has a **gate**, and we don't start the next phase until the gate is passed.
 
@@ -71,7 +71,7 @@ Legend: 🔶 needs **your** decision · 🧑‍🤝‍🧑 needs a **signer** ·
 
 ### Phase 0: Decisions (before any code)
 
-- [ ] 🔶 **D14: which sign language.** This decides the datasets, the alphabet (ASL fingerspelling is one-handed, ISL and BSL two-handed) and who can test.
+- [x] **D14: which sign language → ASL** (decided 2026-12-25: the most public data, so the fastest route to high accuracy). This decides the datasets, the alphabet (ASL fingerspelling is one-handed, ISL and BSL two-handed) and who can test.
   - **ASL:** the most public data, including large landmark-based datasets. Fastest path to high accuracy.
   - **ISL:** smaller datasets (e.g. INCLUDE, iSign), but more useful if the users are in India.
   - **BSL:** some datasets, mostly from TV broadcasts.
@@ -84,7 +84,7 @@ Legend: 🔶 needs **your** decision · 🧑‍🤝‍🧑 needs a **signer** ·
 
 ### Phase 1: Data & licences (checked before building on them)
 
-- [ ] List the public datasets for the chosen language. For each: size, number of signers, video or landmarks, and **licence** (research-only or allowed in a public app?)
+- [x] List the public datasets for the chosen language ([`DATASETS.md`](DATASETS.md)). For each: size, number of signers, video or landmarks, and **licence** (research-only or allowed in a public app?)
 - [ ] Check that every v1 word has enough examples **from many different signers**. Aim for ≥ 20 signers per word; otherwise plan our own recordings.
 - [ ] Plan **our own recordings**: the signer advisor plus volunteers, varied lighting, skin tones, left- and right-handed. They are stored as **landmarks only**, never video, and **kept out of the public repo**.
 - [ ] Write the **consent text** for anyone who records signs for us.
@@ -182,7 +182,7 @@ Legend: 🔶 needs **your** decision · 🧑‍🤝‍🧑 needs a **signer** ·
 
 | #   | Decision                         | Status                         |
 | --- | -------------------------------- | ------------------------------ |
-| D14 | Which sign language              | 🔶 open, **blocks everything** |
+| D14 | Which sign language              | ✅ **ASL**, decided 2026-12-25 |
 | D15 | One app with several experiences | ✅ decided 2026-12-22          |
 | D16 | Who talks to whom, camera setup  | 🔶 open                        |
 | D17 | v1 vocabulary list               | 🔶 open (after D14)            |

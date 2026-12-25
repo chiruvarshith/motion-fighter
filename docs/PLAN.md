@@ -617,7 +617,7 @@ _(This is your original "first prototype" list, items 1–6.)_
 
 Live translation of sign language into English text, in the same app, using the same tracker (pose + **hands**, which Motion Fighter keeps off for speed).
 
-- [ ] 🔶 Choose the sign language first (D14): e.g. **ISL** (Indian), **ASL** (American) or **BSL** (British). They're different languages with different signs and grammar
+- [x] Choose the sign language first (D14): **ASL**, decided 2026-12-25. Options were: e.g. **ISL** (Indian), **ASL** (American) or **BSL** (British). They're different languages with different signs and grammar
 - [ ] Involve Deaf signers from the start (vocabulary, testing, what's actually useful); don't build it only from datasets
 - [ ] Stage 1: **fingerspelling** (letters, mostly static hand shapes): hand tracker + a small classifier; live letter-by-letter text
 - [ ] Stage 2: **isolated signs** (a few hundred common words), learned from public datasets (e.g. INCLUDE for ISL, WLASL for ASL) plus our own recordings, using the teach-session recording tools
@@ -669,6 +669,7 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 | D7  | Project home          | **Own repo** at `~/Documents/motion-fighter`                                                                                                                                                         |
 | D11 | How to tune tracking  | **In the game, with the avatar copying you**, instead of a separate calibration/test pass first (your request, 2026-12-21)                                                                           |
 | D12 | Avatar following      | **Front copy + side fighter**: a front-view copy shows exact tracking; the side fighter uses authored moves plus only reliable signals (crouch, hop, lean, hand height). No front→side 3D conversion |
+| D14 | Sign language         | **ASL** (American) for the Sign Translator: the most public training data (2026-12-25)                                                                                                               |
 | D15 | App structure         | **One app** hosting several motion experiences (game first, Sign Translator next) on a shared tracking core (2026-12-22)                                                                             |
 | D13 | Fixing accuracy       | **Teach-your-moves recordings** as ground truth: tune detectors on your real movements, keep recordings as regression tests (local only)                                                             |
 
@@ -681,5 +682,4 @@ M0 Foundations → M1 Tracking spike (go/no-go)
 | D6  | Art direction                              | To explore with Higgsfield mood boards in M6 | Original, high-contrast style, distinct from Shadow Fight's silhouettes |
 | D8  | Facing camera vs angled stance             | Decided by data in M1                        | —                                                                       |
 | D9  | Which character is built first for the MVP | Fire / Shadow / Lightning                    | **Fire Warrior** (projectile specials are easiest to read and test)     |
-| D14 | Sign language for the Sign Translator (S1) | ISL / ASL / BSL / other                      | Decide before S1 starts                                                 |
 | D10 | Walk gesture details                       | Lateral step vs step toward camera           | Test both in M1, keep the more reliable                                 |
