@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual re-run (e.g. after a GitHub Pages hiccup: re-running one job duplicates the artifact).
+  workflow_dispatch:
 
 permissions:
   contents: read
