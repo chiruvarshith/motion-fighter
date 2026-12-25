@@ -32,10 +32,18 @@ for (const layout of ['parallel', 'shared'] as const) {
       new RegExp(`^Tracking: pose \\+ hands \\+ face · ${layout}`),
       { timeout: 120_000 },
     );
-    // Results keep arriving (CI has no GPU, so only check "not zero").
-    await expect(page.locator('.stats')).toContainText(/Tracking\s*(?!0\.0 )\d+\.\d fps/, {
-      timeout: 30_000,
-    });
+    // Results arrive. CI has no GPU and tracks at well under 1 fps, so don't check speed.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => (window as unknown as { mfSign: { latest(): unknown } }).mfSign.latest() !== null,
+          ),
+        {
+          timeout: 60_000,
+        },
+      )
+      .toBe(true);
     await expect(page.getByRole('button', { name: /Run the 5 tests/ })).toBeEnabled();
     expect(errors).toEqual([]);
   });
@@ -89,7 +97,8 @@ test('sign lab: the speed test tries every setup and offers the best (sped up)',
   await expect(page.locator('.test-banner')).toContainText('Speed test 1 of 6');
   const table = page.locator('.panel', { hasText: 'Copy speed results' }).locator('.sign-table');
   await expect(table.getByRole('button', { name: 'Use' })).toHaveCount(6, { timeout: 200_000 });
-  await expect(table).toContainText('★');
+  // On CI (no GPU) a setup may see no frames at all, so nothing can be starred.
+  if (!process.env['CI']) await expect(table).toContainText('★');
   await expect(page.locator('.status')).toHaveText(/^Tracking: /, { timeout: 60_000 });
   expect(errors).toEqual([]);
 });
