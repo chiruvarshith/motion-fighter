@@ -3,8 +3,8 @@
 > A browser-based, side-view 2D fighting game controlled with your body through a webcam.
 > You throw a punch, your fighter throws a punch. _Real Steel_ shadow-boxing feel, with the polish of a traditional 2D fighter.
 
-**Status:** training arena v2 · fixing avatar following · waiting for your teach-your-moves recording · **Last updated:** 2026-12-22
-**Current focus:** Single-player **level-based campaign**. Multiplayer comes later.
+**Status:** game **paused** at training arena v2 (punch v3 awaiting a live test) · **Sign Translator planning** in [`sign/PLAN.md`](sign/PLAN.md) · **Last updated:** 2026-12-25
+**Current focus:** the **Sign Translator** (S1), planning first. The game's next focus, when it resumes, is the single-player **level-based campaign**.
 **Decided (2026-12-21):** pick-a-character campaign · fixed, taught move list · explicit movement gestures + full cosmetic mirroring · custom rig (no Spine) · own git repo at `~/Documents/motion-fighter`.
 
 ---
@@ -611,7 +611,9 @@ _(This is your original "first prototype" list, items 1–6.)_
 - [ ] Network stats overlay; testing with simulated lag
 - **Exit:** smooth online fight at ≤ 100 ms ping.
 
-### S1: Sign Translator (second experience in the app; starts after the game is well along)
+### S1: Sign Translator (second experience in the app; started 2026-12-25)
+
+**Detailed plan and checklist: [`sign/PLAN.md`](sign/PLAN.md).** The summary below is kept for context.
 
 Live translation of sign language into English text, in the same app, using the same tracker (pose + **hands**, which Motion Fighter keeps off for speed).
 
